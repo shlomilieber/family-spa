@@ -837,7 +837,11 @@ function readBookings_(sheet, slotMinutes) {
 }
 
 function readObjects_(sheet, fields) {
-  var values = sheet.getDataRange().getValues();
+  var range = sheet.getDataRange();
+  var values = range.getValues();
+  // תאים שגוגל המירה לתאריך או שעה מגיעים כ-Date עם הסטת אזור זמן (למשל 16:00 ← 18:20).
+  // לכן לתאים כאלה לוקחים את הטקסט שמוצג בגיליון.
+  var shown = range.getDisplayValues();
   if (!values || values.length < 2) return [];
   var headers = values[0];
   var index = {};
@@ -851,7 +855,12 @@ function readObjects_(sheet, fields) {
     if (rowIsBlank_(row)) continue;
     var obj = { _row: r + 1 };
     Object.keys(index).forEach(function (key) {
-      obj[key] = index[key] === -1 ? '' : row[index[key]];
+      if (index[key] === -1) {
+        obj[key] = '';
+        return;
+      }
+      var cell = row[index[key]];
+      obj[key] = isDate_(cell) && shown[r] ? shown[r][index[key]] : cell;
     });
     out.push(obj);
   }
@@ -893,7 +902,13 @@ function appendMapped_(sheet, fields, values) {
   if (missing.length) {
     fail_('בלשונית «תורים» חסרות העמודות: ' + missing.join(', ') + '.');
   }
-  sheet.appendRow(row);
+  // תאריך ושעה נשמרים כטקסט. אחרת גוגל ממירה אותם למספרי תאריך, והשעה נקראת אחר כך עם הסטה.
+  var rowNumber = Math.max(sheet.getLastRow(), 1) + 1;
+  ['created', 'date', 'time'].forEach(function (key) {
+    var idx = colIndex_(headers, fields[key]);
+    if (idx !== -1 && idx < row.length) sheet.getRange(rowNumber, idx + 1).setNumberFormat('@');
+  });
+  sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
 }
 
 function setMappedCell_(sheet, rowNumber, fields, key, value) {
@@ -1213,10 +1228,15 @@ function parseDuration_(value) {
 function asTimeString_(value) {
   if (isDate_(value)) return Utilities.formatDate(value, TZ, 'HH:mm');
   var text = String(value == null ? '' : value).trim();
-  var match = text.match(/(\d{1,2}):(\d{2})/);
+  var match = text.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])\.?m\.?/i) || text.match(/(\d{1,2}):(\d{2})/);
   if (!match) return '';
   var hour = Number(match[1]);
   var minute = Number(match[2]);
+  if (match[3]) {
+    var pm = match[3].toLowerCase() === 'p';
+    if (hour === 12) hour = pm ? 12 : 0;
+    else if (pm) hour += 12;
+  }
   if (hour > 23 || minute > 59) return '';
   return pad2_(hour) + ':' + pad2_(minute);
 }
