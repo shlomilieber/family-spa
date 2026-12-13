@@ -3,7 +3,10 @@
  *
  * Web App שקורא וכותב לגיליון «ספא – ניהול».
  * הטקסטים, הטיפולים, השעות, הימים החסומים והגלריה חיים בגיליון.
- * כתובות הדוא"ל להתראות חיות רק ב-Script Properties (NOTIFY_EMAILS).
+ * כתובות הדוא"ל להתראות: המפתח «מיילים להתראות» בלשונית «הגדרות» (כמה כתובות מופרדות בפסיק,
+ * נקודה-פסיק, רווח או שורה חדשה). אם הוא ריק — Script Property בשם NOTIFY_EMAILS.
+ * הכתובות לא נשלחות לאתר ב-catalog.
+ * בכל תור חדש ובכל ביטול יוצא מייל אחד לכל הנמענים: מה השתנה, ולוח כל התורים הקרובים המאושרים.
  * תמונות יכולות לבוא מתיקיית דרייב שב-PHOTOS_FOLDER_ID, בלי להעלות קבצים ל-GitHub.
  *
  * פעולות: catalog, slots, book, cancel.
@@ -72,7 +75,8 @@ var BOOKING_FIELDS = {
  * הדרך המומלצת, בלי לכתוב כתובות בקובץ:
  * Project Settings > Script properties
  *   SPREADSHEET_ID   = מזהה הגיליון (אם רוצים מזהה אחר מהברירת המחדל)
- *   NOTIFY_EMAILS    = כתובות מופרדות בפסיק. רק הן מקבלות דוא"ל על תור חדש ועל ביטול.
+ *   NOTIFY_EMAILS    = כתובות מופרדות בפסיק. גיבוי בלבד: אם בלשונית «הגדרות» מולא «מיילים להתראות»,
+ *                      הכתובות משם גוברות. רק הן מקבלות דוא"ל על תור חדש ועל ביטול.
  *   PHOTOS_FOLDER_ID = מזהה תיקיית דרייב של התמונות (לא חובה).
  *     המזהה הוא החלק הארוך בכתובת התיקייה, אחרי /folders/.
  *     כשהמאפיין מוגדר, שם קובץ בגיליון (massage.jpg) נפתר לתמונה מהתיקייה,
@@ -217,7 +221,7 @@ function book_(payload) {
     try {
       notify_('new', result.mail);
     } catch (err) {
-      Logger.log('mail failed');
+      Logger.log('mail failed: ' + (err && err.message ? err.message : err));
     }
     delete result.mail;
   }
@@ -236,7 +240,7 @@ function cancel_(payload) {
     try {
       notify_('cancel', result.mail);
     } catch (err) {
-      Logger.log('mail failed');
+      Logger.log('mail failed: ' + (err && err.message ? err.message : err));
     }
     delete result.mail;
   }
@@ -394,43 +398,652 @@ function cancelLocked_(code) {
   };
 }
 
+/**
+ * דוא"ל לבנות המשפחה על תור חדש או ביטול, עם לוח התורים הקרובים המעודכן.
+ * נקרא אחרי הכתיבה שבתוך הנעילה, וקורא את הגיליון מחדש כדי שהלוח ישקף את המצב החדש.
+ * כל שגיאה כאן נבלעת אצל הקורא (book_ / cancel_) ולא מפילה את התשובה לאתר.
+ */
 function notify_(type, booking) {
-  var raw = scriptProp_('NOTIFY_EMAILS');
-  var list = String(raw || '')
-    .split(/[,;\n]/)
-    .map(function (item) {
-      return item.trim();
-    })
-    .filter(function (item) {
-      return isEmail_(item);
-    });
+  var ss = openSpreadsheet_();
+  var settings = readSettings_(ss);
+  var list = notifyRecipients_(settings);
   if (!list.length) return;
 
-  var subject = (type === 'cancel' ? 'ביטול תור בספא ' : 'תור חדש בספא ') + (booking.code || '');
-  subject = subject.replace(/[\r\n]/g, ' ').substring(0, 180);
-  var lines = [
-    type === 'cancel' ? 'תור בוטל.' : 'נקבע תור חדש.',
-    'קוד: ' + (booking.code || ''),
-    'תאריך: ' + (booking.date || ''),
-    'שעה: ' + (booking.time || ''),
-    'טיפול: ' + (booking.treatment || ''),
-    'משך (דקות): ' + (booking.duration || ''),
-    'מחיר: ' + (booking.price === 0 || booking.price ? booking.price : ''),
-    'שם: ' + (booking.name || ''),
-    'משפחה: ' + (booking.family || ''),
-    'טלפון: ' + (booking.phone || ''),
-    'דוא״ל: ' + (booking.email || ''),
-    'הערות: ' + (booking.notes || ''),
-    '',
-    'הגיליון: https://docs.google.com/spreadsheets/d/' + spreadsheetId_()
-  ];
+  var bookings = readBookings_(bookingsSheet_(ss), settings.slotMinutes);
+  var upcoming = upcomingBookings_(bookings, todayIso_());
+  var email = buildScheduleEmail_(type, booking, upcoming, settings, nowDate_());
+
   var message = {
     to: list.join(','),
-    subject: subject,
-    body: lines.join('\n')
+    subject: email.subject,
+    body: email.body,
+    htmlBody: email.htmlBody,
+    name: emailSiteName_(settings)
   };
-  if (booking.email && isEmail_(booking.email)) message.replyTo = booking.email;
+  if (booking && booking.email && isEmail_(booking.email)) message.replyTo = booking.email;
   MailApp.sendEmail(message);
+}
+
+/** הנמענים: «מיילים להתראות» מלשונית «הגדרות», ואם ריק — NOTIFY_EMAILS מ-Script Properties. */
+function notifyRecipients_(settings) {
+  var list = settings && isArray_(settings.notifyEmails) ? settings.notifyEmails : [];
+  if (list.length) return list;
+  return parseEmailList_(scriptProp_('NOTIFY_EMAILS'));
+}
+
+/** מחרוזת חופשית → מערך כתובות תקינות, בלי כפילויות (בלי תלות באותיות גדולות). */
+function parseEmailList_(raw) {
+  var parts = String(raw == null ? '' : raw)
+    .replace(/[‎‏‪-‮﻿]/g, '')
+    .split(/[\s,;]+/);
+  var seen = {};
+  var out = [];
+  var i;
+  for (i = 0; i < parts.length; i++) {
+    var item = parts[i]
+      .replace(/^mailto:/i, '')
+      .replace(/^[<("']+|[>)"'.]+$/g, '')
+      .trim();
+    if (!isEmail_(item)) continue;
+    var key = item.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push(item);
+  }
+  return out;
+}
+
+/** תורים מאושרים מהיום (כולל) והלאה, לפי תאריך ושעה. */
+function upcomingBookings_(bookings, todayIso) {
+  var out = [];
+  var i;
+  for (i = 0; i < (bookings || []).length; i++) {
+    var b = bookings[i];
+    if (!b || b.cancelled || !b.date || b.date < todayIso) continue;
+    out.push(b);
+  }
+  return sortBookings_(out);
+}
+
+function sortBookings_(list) {
+  return list.slice().sort(function (a, b) {
+    var left = String(a.date || '') + ' ' + String(a.time || '99:99');
+    var right = String(b.date || '') + ' ' + String(b.time || '99:99');
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return 0;
+  });
+}
+
+var EMAIL_DEFAULT_SITE_NAME = 'ספא משפחתי';
+var EMAIL_DEFAULT_HERO = 'https://shlomilieber.github.io/family-spa/assets/images/email-hero.jpg';
+var EMAIL_SITE_URL = 'https://shlomilieber.github.io/family-spa/';
+var EMAIL_COLORS = {
+  linen: '#f6f1ea',
+  sand: '#e9dfd1',
+  sage: '#3d5a47',
+  champagne: '#c9a96e',
+  charcoal: '#2b2723',
+  paper: '#fffdf9',
+  muted: '#7a7068'
+};
+var EMAIL_FONT = "Arial, Helvetica, 'Segoe UI', sans-serif";
+var EMAIL_TITLE_FONT = "Georgia, 'Times New Roman', Arial, serif";
+
+function emailSiteName_(settings) {
+  var name = String((settings && settings.siteName) || '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+  return name || EMAIL_DEFAULT_SITE_NAME;
+}
+
+/** כתובת תמונת הכותרת: http(s) בלבד ובלי תווים ששוברים CSS או HTML. אחרת תמונת ברירת המחדל. */
+function emailHeroUrl_(settings) {
+  var raw = String((settings && settings.heroImage) || '').trim();
+  if (raw && typeof resolvePhoto_ === 'function') raw = resolvePhoto_(raw, null);
+  if (/^https?:\/\/[^\s"'()<>\\]+$/i.test(raw)) return raw;
+  return EMAIL_DEFAULT_HERO;
+}
+
+function escapeHtml_(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** טקסט חופשי (הערות) → HTML מוגן, עם שבירת שורות. */
+function escapeMultiline_(value) {
+  return escapeHtml_(value).replace(/\r\n|\r|\n/g, '<br>');
+}
+
+/** קישור tel: — רק ספרות ו-+ בהתחלה. */
+function telHref_(phone) {
+  var text = String(phone == null ? '' : phone).trim();
+  var digits = text.replace(/[^\d]/g, '');
+  if (digits.length < 7) return '';
+  return 'tel:' + (text.charAt(0) === '+' ? '+' : '') + digits;
+}
+
+/** «עיסוי שוודי (massage)» → «עיסוי שוודי». המזהה הטכני לא נחוץ במייל. */
+function displayTreatment_(label) {
+  var text = String(label == null ? '' : label).trim();
+  var stripped = text.replace(/\s*\([A-Za-z0-9_\-]+\)\s*$/, '');
+  return stripped || text;
+}
+
+function gregorianLabel_(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return String(iso || '');
+  return m[3] + '.' + m[2] + '.' + m[1];
+}
+
+function weekdayLabel_(iso) {
+  if (!isRealDate_(String(iso || ''))) return '';
+  return 'יום ' + DAY_LABELS[weekdayIndex_(iso)];
+}
+
+/** «יום ראשון, 03.01.2027 · כ״ד טבת תשפ״ז» */
+function dayHeading_(iso) {
+  var parts = [];
+  var weekday = weekdayLabel_(iso);
+  var head = (weekday ? weekday + ', ' : '') + gregorianLabel_(iso);
+  parts.push(head);
+  var hebrew = hebrewDate_(iso);
+  if (hebrew) parts.push(hebrew.full);
+  return parts.join(' · ');
+}
+
+function endTime_(booking) {
+  var start = timeToMinutes_(booking && booking.time);
+  var duration = Number(booking && booking.duration);
+  if (start < 0 || !(duration > 0)) return '';
+  var end = start + Math.round(duration);
+  if (end >= 24 * 60) return '';
+  return minutesToTime_(end);
+}
+
+function durationLabel_(duration) {
+  var n = Number(duration);
+  if (!(n > 0)) return '';
+  return Math.round(n) + ' דק׳';
+}
+
+function timeRange_(booking) {
+  var time = String((booking && booking.time) || '');
+  var end = endTime_(booking);
+  return end ? time + '–' + end : time;
+}
+
+function formatStamp_(now) {
+  if (typeof now === 'string') return now;
+  if (isDate_(now)) {
+    try {
+      return Utilities.formatDate(now, TZ, 'dd.MM.yyyy HH:mm');
+    } catch (err) {
+      return '';
+    }
+  }
+  return '';
+}
+
+function upcomingCountLabel_(count) {
+  if (count === 1) return 'סה״כ תור 1 קרוב מאושר';
+  return 'סה״כ ' + count + ' תורים קרובים מאושרים';
+}
+
+/**
+ * בונה את המייל. פונקציה טהורה (חוץ מ-Utilities.formatDate כש-now הוא Date) — נבדקת ב-node.
+ * type: 'new' | 'cancel'
+ * booking: התור שגרם להודעה { code, date, time, treatment, duration, name, phone, family, email, notes }
+ * upcoming: תורים מאושרים מהיום והלאה (אחרי השינוי)
+ * settings: { siteName, tagline, heroImage }
+ * now: Date או מחרוזת מוכנה לתצוגה
+ * מחזיר { subject, body, htmlBody }
+ */
+function buildScheduleEmail_(type, booking, upcoming, settings, now) {
+  var isCancel = type === 'cancel';
+  var b = booking || {};
+  var list = sortBookings_(upcoming || []);
+  var siteName = emailSiteName_(settings);
+  var tagline = String((settings && settings.tagline) || '').trim() || 'לוח התורים המעודכן';
+  var hero = emailHeroUrl_(settings);
+  var stamp = formatStamp_(now);
+  var C = EMAIL_COLORS;
+
+  var subject = (isCancel
+    ? '❌ בוטל תור ב-' + siteName + ' — לוח התורים המעודכן'
+    : '✨ תור חדש ב-' + siteName + ' — לוח התורים המעודכן'
+  )
+    .replace(/[\r\n]+/g, ' ')
+    .substring(0, 200);
+
+  var bannerTitle = isCancel ? '❌ תור בוטל' : '✨ נקבע תור חדש!';
+  var bannerBg = isCancel ? '#f7e9e4' : '#e8efe9';
+  var bannerAccent = isCancel ? '#b0614c' : C.sage;
+  var bannerText = isCancel ? '#7a3b2c' : C.sage;
+
+  var hebrew = hebrewDate_(b.date);
+  var dateLine = (weekdayLabel_(b.date) ? weekdayLabel_(b.date) + ', ' : '') + gregorianLabel_(b.date);
+  var treatment = displayTreatment_(b.treatment);
+  var duration = durationLabel_(b.duration);
+  var newCode = isCancel ? '' : String(b.code || '');
+
+  // ---------- טקסט פשוט ----------
+  var text = [];
+  text.push(siteName + ' — ' + tagline);
+  text.push('');
+  text.push(bannerTitle);
+  text.push('שם: ' + (b.name || ''));
+  if (b.family) text.push('משפחה: ' + b.family);
+  text.push('טיפול: ' + treatment + (duration ? ' (' + duration + ')' : ''));
+  text.push('תאריך: ' + dateLine + (hebrew ? ' · ' + hebrew.full : ''));
+  text.push('שעה: ' + timeRange_(b));
+  if (b.phone) text.push('טלפון: ' + b.phone);
+  if (b.email) text.push('דוא״ל: ' + b.email);
+  if (b.notes) text.push('הערות: ' + b.notes);
+  if (b.code) text.push('קוד תור: ' + b.code);
+  text.push('');
+  text.push('לוח התורים הקרובים המעודכן');
+  text.push(upcomingCountLabel_(list.length));
+  text.push('');
+  if (!list.length) {
+    text.push('אין כרגע תורים קרובים ביומן. 🌿');
+  }
+
+  // ---------- HTML ----------
+  var h = [];
+  h.push('<!DOCTYPE html>');
+  h.push('<html dir="rtl" lang="he">');
+  h.push('<head>');
+  h.push('<meta charset="utf-8">');
+  h.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
+  h.push('<meta name="color-scheme" content="light">');
+  h.push('<meta name="supported-color-schemes" content="light">');
+  h.push('<title>' + escapeHtml_(subject) + '</title>');
+  h.push('</head>');
+  h.push(
+    '<body dir="rtl" style="margin:0;padding:0;background-color:' + C.linen + ';' +
+      '-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">'
+  );
+  // טקסט תצוגה מקדימה בתיבת הדואר
+  h.push(
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.linen + ';font-size:1px;line-height:1px;">' +
+      escapeHtml_(bannerTitle + ' ' + (b.name || '') + ' · ' + treatment + ' · ' + gregorianLabel_(b.date) + ' ' + (b.time || '')) +
+      '</div>'
+  );
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
+      'style="background-color:' + C.linen + ';border-collapse:collapse;" dir="rtl">'
+  );
+  h.push('<tr><td align="center" style="padding:24px 10px 32px 10px;">');
+  h.push(
+    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.paper + '" ' +
+      'style="width:100%;max-width:640px;background-color:' + C.paper + ';border:1px solid ' + C.sand + ';' +
+      'border-radius:18px;border-collapse:separate;overflow:hidden;" dir="rtl">'
+  );
+
+  // כותרת עם תמונה ושכבה כהה
+  h.push(
+    '<tr><td background="' + escapeHtml_(hero) + '" bgcolor="' + C.charcoal + '" valign="middle" ' +
+      'style="background-image:url(\'' + escapeHtml_(hero) + '\');background-size:cover;background-position:center;' +
+      'background-repeat:no-repeat;background-color:' + C.charcoal + ';border-radius:17px 17px 0 0;">'
+  );
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
+      '<tr><td align="center" style="background-color:' + C.charcoal + ';background-color:rgba(36,30,25,0.58);' +
+      'padding:58px 28px 50px 28px;text-align:center;border-radius:17px 17px 0 0;">'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:4px;color:' + C.champagne + ';' +
+      'text-transform:uppercase;margin:0 0 14px 0;">✦ יומן הספא ✦</div>'
+  );
+  h.push(
+    '<h1 style="margin:0;font-family:' + EMAIL_TITLE_FONT + ';font-size:34px;line-height:1.2;font-weight:normal;' +
+      'color:#ffffff;text-shadow:0 1px 8px rgba(0,0,0,0.45);">' + escapeHtml_(siteName) + '</h1>'
+  );
+  h.push(
+    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:16px auto 14px auto;">' +
+      '<tr><td width="64" height="1" style="width:64px;height:1px;line-height:1px;font-size:1px;background-color:' +
+      C.champagne + ';">&nbsp;</td></tr></table>'
+  );
+  h.push(
+    '<p style="margin:0;font-family:' + EMAIL_FONT + ';font-size:16px;line-height:1.5;color:#f6f1ea;' +
+      'text-shadow:0 1px 6px rgba(0,0,0,0.45);">' + escapeHtml_(tagline) + '</p>'
+  );
+  h.push('</td></tr></table>');
+  h.push('</td></tr>');
+
+  // באנר השינוי
+  h.push('<tr><td style="padding:28px 28px 6px 28px;">');
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + bannerBg + '" ' +
+      'style="background-color:' + bannerBg + ';border-right:4px solid ' + bannerAccent + ';border-radius:14px;' +
+      'border-collapse:separate;">'
+  );
+  h.push('<tr><td style="padding:20px 22px 18px 22px;text-align:right;" dir="rtl">');
+  h.push(
+    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:22px;line-height:1.3;color:' + bannerText + ';' +
+      'margin:0 0 12px 0;">' + escapeHtml_(bannerTitle) + '</div>'
+  );
+  h.push('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">');
+  function detail(label, valueHtml) {
+    h.push(
+      '<tr><td valign="top" width="86" style="width:86px;padding:4px 0 4px 10px;font-family:' + EMAIL_FONT + ';' +
+        'font-size:13px;line-height:1.5;color:' + C.muted + ';white-space:nowrap;">' + escapeHtml_(label) + '</td>' +
+        '<td valign="top" style="padding:4px 0;font-family:' + EMAIL_FONT + ';font-size:15px;line-height:1.5;' +
+        'color:' + C.charcoal + ';">' + valueHtml + '</td></tr>'
+    );
+  }
+  detail('שם', '<strong>' + escapeHtml_(b.name || '') + '</strong>' + (b.family ? ' · ' + escapeHtml_(b.family) : ''));
+  detail('טיפול', escapeHtml_(treatment) + (duration ? ' <span style="color:' + C.muted + ';">(' + escapeHtml_(duration) + ')</span>' : ''));
+  detail(
+    'תאריך',
+    escapeHtml_(dateLine) +
+      (hebrew ? ' <span style="color:' + C.muted + ';">· ' + escapeHtml_(hebrew.full) + '</span>' : '')
+  );
+  detail('שעה', '<strong dir="ltr" style="unicode-bidi:embed;">' + escapeHtml_(timeRange_(b)) + '</strong>');
+  if (b.phone) detail('טלפון', phoneHtml_(b.phone, bannerText));
+  if (b.email && isEmail_(String(b.email))) {
+    detail(
+      'דוא״ל',
+      '<a href="mailto:' + escapeHtml_(b.email) + '" style="color:' + bannerText + ';text-decoration:none;">' +
+        '<span dir="ltr">' + escapeHtml_(b.email) + '</span></a>'
+    );
+  }
+  if (b.notes) detail('הערות', escapeMultiline_(b.notes));
+  if (b.code) {
+    detail('קוד', '<span dir="ltr" style="font-family:\'Courier New\', monospace;letter-spacing:1px;color:' + C.muted + ';">' +
+      escapeHtml_(b.code) + '</span>');
+  }
+  h.push('</table>');
+  h.push('</td></tr></table>');
+  h.push('</td></tr>');
+
+  // כותרת הלוח
+  h.push('<tr><td style="padding:26px 28px 4px 28px;text-align:right;">');
+  h.push(
+    '<h2 style="margin:0;font-family:' + EMAIL_TITLE_FONT + ';font-size:22px;line-height:1.3;font-weight:normal;' +
+      'color:' + C.charcoal + ';">לוח התורים הקרובים המעודכן</h2>'
+  );
+  h.push(
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 0 0;"><tr>' +
+      '<td style="background-color:' + C.linen + ';border:1px solid ' + C.sand + ';border-radius:999px;' +
+      'padding:5px 14px;font-family:' + EMAIL_FONT + ';font-size:13px;color:' + C.sage + ';">' +
+      escapeHtml_(upcomingCountLabel_(list.length)) + '</td></tr></table>'
+  );
+  h.push('</td></tr>');
+
+  h.push('<tr><td style="padding:14px 28px 8px 28px;">');
+  if (!list.length) {
+    h.push(
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
+        'style="background-color:' + C.linen + ';border:1px dashed ' + C.champagne + ';border-radius:14px;border-collapse:separate;">' +
+        '<tr><td align="center" style="padding:34px 20px;text-align:center;font-family:' + EMAIL_FONT + ';">' +
+        '<div style="font-size:28px;line-height:1;margin:0 0 10px 0;">🌿</div>' +
+        '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:19px;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
+        'אין כרגע תורים קרובים ביומן</div>' +
+        '<div style="font-size:14px;line-height:1.6;color:' + C.muted + ';">' +
+        'היומן פנוי ושקט — רגע טוב לנשום עמוק, להדליק נר ולחכות לאורחת הבאה.</div>' +
+        '</td></tr></table>'
+    );
+  }
+
+  var currentDate = null;
+  var i;
+  for (i = 0; i < list.length; i++) {
+    var row = list[i];
+    if (row.date !== currentDate) {
+      currentDate = row.date;
+      var heading = dayHeading_(row.date);
+      text.push('— ' + heading + ' —');
+      h.push(
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ' +
+          'style="border-collapse:separate;margin:' + (i === 0 ? '0' : '18px') + ' 0 6px 0;">' +
+          '<tr><td bgcolor="' + C.sand + '" style="background-color:' + C.sand + ';border-radius:10px;' +
+          'padding:9px 14px;font-family:' + EMAIL_FONT + ';font-size:14px;line-height:1.4;color:' + C.charcoal + ';' +
+          'font-weight:bold;text-align:right;">' + headingHtml_(row.date) + '</td></tr></table>'
+      );
+    }
+    var isNew = !!newCode && row.code === newCode;
+    var rowTreatment = displayTreatment_(row.treatment);
+    var rowDuration = durationLabel_(row.duration);
+    var rowEnd = endTime_(row);
+
+    text.push(
+      '  ' + timeRange_(row) + ' | ' + rowTreatment + (rowDuration ? ' (' + rowDuration + ')' : '') +
+        ' | ' + (row.name || '') + (row.phone ? ' | ' + row.phone : '') + (isNew ? ' [חדש]' : '')
+    );
+    if (row.notes) text.push('    הערות: ' + String(row.notes).replace(/\s*\n\s*/g, ' / '));
+
+    var rowBg = isNew ? '#f1f6f2' : C.paper;
+    h.push(
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + rowBg + '" ' +
+        'style="background-color:' + rowBg + ';border-collapse:collapse;border-bottom:1px solid ' + C.sand + ';">' +
+        '<tr>'
+    );
+    h.push(
+      '<td valign="top" width="84" style="width:84px;padding:14px 8px 14px 12px;text-align:right;font-family:' + EMAIL_FONT + ';">' +
+        '<div style="font-size:18px;line-height:1.2;font-weight:bold;color:' + C.sage + ';" dir="ltr">' +
+        escapeHtml_(row.time || '') + '</div>' +
+        (rowEnd
+          ? '<div style="font-size:12px;line-height:1.4;color:' + C.muted + ';">עד <span dir="ltr">' +
+            escapeHtml_(rowEnd) + '</span></div>'
+          : '') +
+        '</td>'
+    );
+    var cell = [];
+    cell.push(
+      '<div style="font-size:15px;line-height:1.45;color:' + C.charcoal + ';font-weight:bold;">' +
+        escapeHtml_(rowTreatment) +
+        (rowDuration
+          ? ' <span style="font-weight:normal;font-size:12px;color:' + C.muted + ';background-color:' + C.linen + ';' +
+            'border:1px solid ' + C.sand + ';border-radius:999px;padding:1px 8px;white-space:nowrap;">' +
+            escapeHtml_(rowDuration) + '</span>'
+          : '') +
+        (isNew
+          ? ' <span style="font-weight:bold;font-size:11px;color:' + C.sage + ';background-color:#dfeae2;' +
+            'border:1px solid #b9cdbf;border-radius:999px;padding:1px 9px;white-space:nowrap;">חדש</span>'
+          : '') +
+        '</div>'
+    );
+    cell.push(
+      '<div style="font-size:14px;line-height:1.5;color:' + C.charcoal + ';margin-top:2px;">' +
+        escapeHtml_(row.name || '') +
+        (row.phone ? ' <span style="color:' + C.sand + ';">|</span> ' + phoneHtml_(row.phone, C.sage) : '') +
+        '</div>'
+    );
+    if (row.notes) {
+      cell.push(
+        '<div style="font-size:13px;line-height:1.5;color:' + C.muted + ';margin-top:4px;font-style:italic;">' +
+          '✎ ' + escapeMultiline_(row.notes) + '</div>'
+      );
+    }
+    h.push(
+      '<td valign="top" style="padding:14px 4px 14px 12px;text-align:right;font-family:' + EMAIL_FONT + ';">' +
+        cell.join('') + '</td>'
+    );
+    h.push('</tr></table>');
+  }
+  h.push('</td></tr>');
+
+  // חותמת
+  h.push('<tr><td style="padding:26px 28px 30px 28px;text-align:center;">');
+  h.push(
+    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto;">' +
+      '<tr><td width="48" height="1" style="width:48px;height:1px;line-height:1px;font-size:1px;background-color:' +
+      C.champagne + ';">&nbsp;</td></tr></table>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:17px;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
+      escapeHtml_(siteName) + '</div>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:13px;line-height:1.6;margin:0 0 10px 0;">' +
+      '<a href="' + EMAIL_SITE_URL + '" style="color:' + C.sage + ';text-decoration:underline;">לאתר הספא</a></div>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;line-height:1.6;color:' + C.muted + ';">' +
+      'ההודעה נשלחה אוטומטית ממערכת התורים' + (stamp ? ' · ' + escapeHtml_(stamp) : '') + '</div>'
+  );
+  h.push('</td></tr>');
+
+  h.push('</table>');
+  h.push('</td></tr></table>');
+  h.push('</body>');
+  h.push('</html>');
+
+  text.push('');
+  text.push('—');
+  text.push(siteName + ' · ' + EMAIL_SITE_URL);
+  if (stamp) text.push('ההודעה נשלחה אוטומטית ממערכת התורים · ' + stamp);
+
+  return { subject: subject, body: text.join('\n'), htmlBody: h.join('\n') };
+}
+
+function headingHtml_(iso) {
+  var weekday = weekdayLabel_(iso);
+  var hebrew = hebrewDate_(iso);
+  return (
+    escapeHtml_((weekday ? weekday + ', ' : '') + gregorianLabel_(iso)) +
+    (hebrew
+      ? ' <span style="color:' + EMAIL_COLORS.champagne + ';">·</span> ' +
+        '<span style="font-weight:normal;color:#5c5249;">' + escapeHtml_(hebrew.full) + '</span>'
+      : '')
+  );
+}
+
+function phoneHtml_(phone, color) {
+  var href = telHref_(phone);
+  var shown = '<span dir="ltr">' + escapeHtml_(phone) + '</span>';
+  if (!href) return shown;
+  return '<a href="' + href + '" style="color:' + color + ';text-decoration:none;">' + shown + '</a>';
+}
+
+/*
+ * תאריך עברי בחשבון בלבד (בלי Intl, שלא תמיד תומך בלוח העברי ב-Apps Script).
+ * לפי האלגוריתם של Calendrical Calculations (דרשוביץ ורינגולד):
+ * מולד, דחיות ראש השנה, ואורכי חשוון וכסלו לפי אורך השנה.
+ * חודשים: ניסן = 1 ... אדר = 12, אדר ב׳ = 13, תשרי = 7.
+ */
+var HEBREW_EPOCH_RD = -1373427;
+var HEBREW_MONTHS = ['', 'ניסן', 'אייר', 'סיון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר', 'אדר ב׳'];
+
+function hebrewLeap_(year) {
+  return ((7 * year + 1) % 19 + 19) % 19 < 7;
+}
+
+function hebrewLastMonth_(year) {
+  return hebrewLeap_(year) ? 13 : 12;
+}
+
+function hebrewElapsedDays_(year) {
+  var monthsElapsed = Math.floor((235 * year - 234) / 19);
+  var partsElapsed = 12084 + 13753 * monthsElapsed;
+  var day = 29 * monthsElapsed + Math.floor(partsElapsed / 25920);
+  return (3 * (day + 1)) % 7 < 3 ? day + 1 : day;
+}
+
+function hebrewYearCorrection_(year) {
+  var ny0 = hebrewElapsedDays_(year - 1);
+  var ny1 = hebrewElapsedDays_(year);
+  var ny2 = hebrewElapsedDays_(year + 1);
+  if (ny2 - ny1 === 356) return 2;
+  if (ny1 - ny0 === 382) return 1;
+  return 0;
+}
+
+function hebrewNewYear_(year) {
+  return HEBREW_EPOCH_RD + hebrewElapsedDays_(year) + hebrewYearCorrection_(year);
+}
+
+function hebrewYearDays_(year) {
+  return hebrewNewYear_(year + 1) - hebrewNewYear_(year);
+}
+
+function hebrewMonthDays_(month, year) {
+  if (month === 2 || month === 4 || month === 6 || month === 10 || month === 13) return 29;
+  if (month === 12 && !hebrewLeap_(year)) return 29;
+  var len = hebrewYearDays_(year) % 10;
+  if (month === 8 && len !== 5) return 29; // חשוון ארוך רק בשנה שלמה
+  if (month === 9 && len === 3) return 29; // כסלו קצר בשנה חסרה
+  return 30;
+}
+
+function hebrewToFixed_(year, month, day) {
+  var total = hebrewNewYear_(year) + day - 1;
+  var m;
+  if (month < 7) {
+    for (m = 7; m <= hebrewLastMonth_(year); m++) total += hebrewMonthDays_(m, year);
+    for (m = 1; m < month; m++) total += hebrewMonthDays_(m, year);
+  } else {
+    for (m = 7; m < month; m++) total += hebrewMonthDays_(m, year);
+  }
+  return total;
+}
+
+function hebrewGematria_(number) {
+  var ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+  var tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+  var hundreds = ['', 'ק', 'ר', 'ש', 'ת'];
+  var n = Math.floor(Number(number));
+  if (!(n > 0)) return '';
+  n = n % 1000;
+  if (n === 0) return '';
+  var out = '';
+  while (n >= 400) {
+    out += 'ת';
+    n -= 400;
+  }
+  if (n >= 100) {
+    out += hundreds[Math.floor(n / 100)];
+    n %= 100;
+  }
+  if (n === 15) {
+    out += 'טו';
+    n = 0;
+  } else if (n === 16) {
+    out += 'טז';
+    n = 0;
+  } else {
+    if (n >= 10) {
+      out += tens[Math.floor(n / 10)];
+      n %= 10;
+    }
+    if (n > 0) out += ones[n];
+  }
+  if (out.length === 1) return out + '׳';
+  return out.slice(0, -1) + '״' + out.slice(-1);
+}
+
+/** 'YYYY-MM-DD' → { day, month, monthName, year, dayText, yearText, text, full } או null. '2027-01-03' → «כ״ד טבת תשפ״ז». */
+function hebrewDate_(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m || !isRealDate_(m[0])) return null;
+  // R.D. (ימים מ-1.1.0001 גרגוריאני). 1970-01-01 = 719163.
+  var fixed = Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000) + 719163;
+  var approx = Math.floor((fixed - HEBREW_EPOCH_RD) / (35975351 / 98496)) + 1;
+  var year = approx - 1;
+  while (hebrewNewYear_(year + 1) <= fixed) year++;
+  var month = fixed < hebrewToFixed_(year, 1, 1) ? 7 : 1;
+  while (fixed > hebrewToFixed_(year, month, hebrewMonthDays_(month, year))) month++;
+  var day = fixed - hebrewToFixed_(year, month, 1) + 1;
+  var monthName = HEBREW_MONTHS[month];
+  if (month === 12 && hebrewLeap_(year)) monthName = 'אדר א׳';
+  var dayText = hebrewGematria_(day);
+  var yearText = hebrewGematria_(year);
+  return {
+    day: day,
+    month: month,
+    monthName: monthName,
+    year: year,
+    dayText: dayText,
+    yearText: yearText,
+    text: dayText + ' ' + monthName,
+    full: dayText + ' ' + monthName + ' ' + yearText
+  };
 }
 
 function loadCore_() {
@@ -495,7 +1108,8 @@ function readSettings_(ss) {
     heroImage: '',
     whatsapp: '',
     email: '',
-    about_text: ''
+    about_text: '',
+    notifyEmails: []
   };
   var sheet = findSheet_(ss, ['הגדרות', 'הגדרות אתר']);
   if (!sheet) return settings;
@@ -550,6 +1164,10 @@ function readSettings_(ss) {
     'hero_image',
     'hero image'
   ]);
+  // נמעני ההתראות. פרטי: לא נשלח לאתר (catalog_ בוחר שדות במפורש).
+  settings.notifyEmails = parseEmailList_(
+    pick(['מיילים להתראות', 'מיילים להתראה', 'notify_emails', 'notification_emails', 'אימיילים להתראות'])
+  );
   return settings;
 }
 
