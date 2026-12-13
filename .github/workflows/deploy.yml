@@ -1,0 +1,108 @@
+# Publishes the static site to GitHub Pages on every push to main.
+# Apps Script is deployed with clasp only when CLASP_RC and APPS_SCRIPT_ID
+# repository secrets exist, so Pages keeps shipping before those are set.
+
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: family-spa-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-pages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/images
+          cp index.html style.css app.js config.js README.md CREDITS.md .nojekyll _site/
+          cp images/* _site/images/
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+  check-secrets:
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: See whether clasp secrets are set
+        id: check
+        env:
+          CLASP_RC: ${{ secrets.CLASP_RC }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          if [ -n "$CLASP_RC" ] && [ -n "$APPS_SCRIPT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "CLASP_RC or APPS_SCRIPT_ID is not set. Skipping Apps Script deploy."
+          fi
+
+  deploy-apps-script:
+    needs: check-secrets
+    if: needs.check-secrets.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps-script
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Push Apps Script
+        working-directory: apps-script
+        env:
+          CLASP_RC: ${{ secrets.CLASP_RC }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$APPS_SCRIPT_ID" | grep -Eq '^[A-Za-z0-9_-]+$'; then
+            echo "APPS_SCRIPT_ID has unexpected characters."
+            exit 1
+          fi
+          if printf '%s' "$CLASP_RC" | grep -q '^{'; then
+            printf '%s' "$CLASP_RC" > "$HOME/.clasprc.json"
+          else
+            printf '%s' "$CLASP_RC" | base64 -d > "$HOME/.clasprc.json"
+          fi
+          chmod 600 "$HOME/.clasprc.json"
+          printf '{\n  "scriptId": "%s",\n  "rootDir": "."\n}\n' "$APPS_SCRIPT_ID" > .clasp.json
+          npm install -g @google/clasp@2.4.2
+          clasp push --force
+          echo "Script project updated. Redeploy the Web App (Manage deployments, new version) so the public /exec URL serves this push."
