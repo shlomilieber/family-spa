@@ -61,7 +61,8 @@ var BOOKING_FIELDS = {
   notes: ['הערות', 'הערה'],
   status: ['סטטוס', 'מצב'],
   email: ['אימייל', 'דואל', 'מייל', 'דואר', 'דואר אלקטרוני', 'email'],
-  cancelledAt: ['בוטל ב', 'תאריך ביטול']
+  // בכוונה בלי «תאריך ביטול»: ההתאמה החופשית הייתה משייכת אותו לעמודה «תאריך» ודורסת את תאריך התור בביטול.
+  cancelledAt: ['בוטל ב']
 };
 
 /**
@@ -750,9 +751,11 @@ function resolvePhoto_(raw, photoMap) {
   var value = String(raw == null ? '' : raw)
     .replace(/[\u200e\u200f\ufeff]/g, '')
     .trim();
-  if (!value || !photoMap) return value;
+  if (!value) return value;
+  // קישורי שיתוף של דרייב מומרים גם כשאין תיקיית תמונות מוגדרת (photoMap ריק).
   var driveId = extractDriveFileId_(value);
   if (driveId) return driveFileUrl_(driveId);
+  if (!photoMap) return value;
   if (/^https?:\/\//i.test(value)) return value;
   if (/^(?:\.\/|\/)?images\//i.test(value)) return value;
   if (value.indexOf('/') !== -1 || value.indexOf('\\') !== -1) return value;
@@ -896,7 +899,8 @@ function appendMapped_(sheet, fields, values) {
 function setMappedCell_(sheet, rowNumber, fields, key, value) {
   var matrix = sheet.getDataRange().getValues();
   if (!matrix.length) return false;
-  var idx = colIndex_(matrix[0], fields[key]);
+  // cancelledAt נכתב רק לעמודה ששמה זהה בדיוק, כדי שלעולם לא יידרס תאריך התור.
+  var idx = key === 'cancelledAt' ? exactColIndex_(matrix[0], fields[key]) : colIndex_(matrix[0], fields[key]);
   if (idx === -1) return false;
   sheet.getRange(rowNumber, idx + 1).setValue(value);
   return true;
@@ -1063,6 +1067,19 @@ function normalizeHeader_(value) {
     .replace(/[^\S\n]+/g, ' ')
     .trim()
     .toLowerCase();
+}
+
+function exactColIndex_(headers, aliases) {
+  var targets = [];
+  var i;
+  for (i = 0; i < aliases.length; i++) {
+    var target = normalizeHeader_(aliases[i]);
+    if (target) targets.push(target);
+  }
+  for (i = 0; i < headers.length; i++) {
+    if (targets.indexOf(normalizeHeader_(headers[i])) !== -1) return i;
+  }
+  return -1;
 }
 
 function colIndex_(headers, aliases) {
