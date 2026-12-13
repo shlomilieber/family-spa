@@ -15,6 +15,7 @@
 var DEFAULT_SPREADSHEET_ID = '1o1bXChuKowq75DJDHJr7bj3hcUM9ANtQLjPYqpB7Hy8';
 var TZ = 'Asia/Jerusalem';
 var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+var MAX_DAYS_AHEAD = 365;
 var DAY_LABELS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
 var TREATMENT_FIELDS = {
@@ -183,6 +184,9 @@ function catalog_() {
       phone: model.settings.phone,
       address: model.settings.address,
       heroImage: resolvePhoto_(model.settings.heroImage, photos.map).substring(0, 800),
+      whatsapp: model.settings.whatsapp,
+      email: model.settings.email,
+      about_text: model.settings.about_text,
       today: today,
       maxDate: addDaysIso_(today, model.settings.daysAhead)
     },
@@ -485,10 +489,13 @@ function readSettings_(ss) {
     welcome: '',
     story: '',
     slotMinutes: 30,
-    daysAhead: 14,
+    daysAhead: MAX_DAYS_AHEAD,
     phone: '',
     address: '',
-    heroImage: ''
+    heroImage: '',
+    whatsapp: '',
+    email: '',
+    about_text: ''
   };
   var sheet = findSheet_(ss, ['הגדרות', 'הגדרות אתר']);
   if (!sheet) return settings;
@@ -521,14 +528,20 @@ function readSettings_(ss) {
     5,
     240
   );
+  // עד שנה קדימה. ריק או לא תקין = שנה שלמה.
   settings.daysAhead = clampInt_(
-    pick(['ימים קדימה', 'ימי הזמנה קדימה', 'טווח הזמנה', 'ימים להזמנה']),
-    14,
+    pick(['ימים קדימה', 'ימי הזמנה קדימה', 'טווח הזמנה', 'ימים להזמנה', 'days_ahead', 'days ahead']),
+    MAX_DAYS_AHEAD,
     1,
-    90
+    MAX_DAYS_AHEAD
   );
-  settings.phone = pick(['טלפון', 'טלפון ליצירת קשר', 'נייד']);
-  settings.address = pick(['כתובת', 'מיקום', 'כתובת או מיקום']);
+  settings.phone = pick(['טלפון', 'טלפון ליצירת קשר', 'נייד', 'phone']);
+  settings.address = pick(['כתובת', 'מיקום', 'כתובת או מיקום', 'address']);
+  // שדות רשות. כשהשורה חסרה בגיליון הם נשארים מחרוזת ריקה.
+  settings.whatsapp = pick(['וואטסאפ', 'ווטסאפ', 'ווצאפ', 'מספר וואטסאפ', 'whatsapp']).substring(0, 40);
+  settings.email = pick(['אימייל', 'דואל', 'דוא"ל', 'מייל', 'דואר אלקטרוני', 'email']).substring(0, 120);
+  if (settings.email && !isEmail_(settings.email)) settings.email = '';
+  settings.about_text = pick(['טקסט אודות', 'על הספא', 'אודות', 'about_text', 'about text', 'about']).substring(0, 2000);
   settings.heroImage = pick([
     'תמונת פתיחה',
     'תמונה ראשית',

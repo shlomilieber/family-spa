@@ -2,118 +2,384 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="הזמנת תור לספא משפחתי. הטיפולים, השעות והתמונות מגיעים מהגיליון.">
-  <meta name="theme-color" content="#f3e6da">
-  <title>ספא משפחתי</title>
-  <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>הספא של הבנות · ספא ביתי משפחתי</title>
+  <meta name="description" content="הספא של הבנות — ספא ביתי ומשפחתי באווירה רגועה. מניקור, טיפולי פנים ופינוקים בשמנים טבעיים, ביחס אישי. קובעים תור אונליין בכמה לחיצות.">
+  <meta name="theme-color" content="#f6f1ea">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="he_IL">
+  <meta property="og:site_name" content="הספא של הבנות">
+  <meta property="og:title" content="הספא של הבנות · רגע של פינוק משפחתי">
+  <meta property="og:description" content="ספא ביתי ומשפחתי באווירה רגועה. בוחרים טיפול, תאריך ושעה — ומגיעים להירגע.">
+  <meta property="og:url" content="https://shlomilieber.github.io/family-spa/">
+  <meta property="og:image" content="https://shlomilieber.github.io/family-spa/assets/images/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://script.google.com">
+  <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500&family=Heebo:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="assets/images/hero-candles-glow.webp" imagesrcset="assets/images/hero-candles-glow-sm.webp 720w, assets/images/hero-candles-glow.webp 2000w" imagesizes="100vw">
   <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-  <a class="skip" href="#main">דילוג לתוכן</a>
-  <noscript>
-    <p class="setup-banner">כדי לקבוע תור צריך להפעיל JavaScript בדפדפן.</p>
-  </noscript>
-  <div id="setup-banner" class="setup-banner" hidden></div>
+  <a class="skip-link" href="#main">דילוג לתוכן</a>
 
-  <header class="site-header">
-    <div class="bar wrap">
-      <a class="brand" href="#top">
-        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-          <ellipse cx="15" cy="22" rx="8" ry="4" fill="#c4847a"></ellipse>
-          <path d="M16 22c5-7 9-9 12-9-1 6-6 10-12 11z" fill="#6e8472"></path>
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="לדף הבית">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <path d="M20 33c-6-3-10-8.5-10-15 5 0 9 3 10 8 1-5 5-8 10-8 0 6.5-4 12-10 15z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M20 26c-2.6-3.2-3-8.6 0-15 3 6.4 2.6 11.8 0 15z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
         </svg>
-        <span id="brand-name">ספא משפחתי</span>
+        <span class="brand-name" data-site-name>הספא של הבנות</span>
       </a>
-      <nav class="nav" aria-label="ניווט">
-        <a href="#treatments">טיפולים</a>
-        <a href="#gallery" id="nav-gallery" hidden>גלריה</a>
-        <a href="#hours">שעות</a>
-        <a href="#cancel">ביטול</a>
+      <nav class="main-nav" aria-label="ניווט ראשי">
+        <ul>
+          <li><a href="#home" data-nav="home">בית</a></li>
+          <li><a href="#treatments" data-nav="treatments">טיפולים ומחירים</a></li>
+          <li><a href="#gallery" data-nav="gallery">גלריה</a></li>
+          <li><a href="#about" data-nav="about">החוויה</a></li>
+          <li><a href="#contact" data-nav="contact">צור קשר</a></li>
+        </ul>
       </nav>
-      <a class="nav-cta" href="#booking">לקביעת תור</a>
+      <a class="btn btn-solid header-cta" href="#booking" data-nav="booking">קביעת תור</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="פתיחת תפריט">
+        <span></span><span></span>
+      </button>
     </div>
   </header>
 
+  <div class="drawer" id="mobile-drawer" hidden>
+    <div class="drawer-backdrop" data-close-drawer></div>
+    <nav class="drawer-panel" aria-label="תפריט נייד">
+      <ul>
+        <li><a href="#home" data-nav="home">בית</a></li>
+        <li><a href="#treatments" data-nav="treatments">טיפולים ומחירים</a></li>
+        <li><a href="#gallery" data-nav="gallery">גלריה</a></li>
+        <li><a href="#about" data-nav="about">אודות והחוויה</a></li>
+        <li><a href="#faq" data-nav="about">שאלות נפוצות</a></li>
+        <li><a href="#contact" data-nav="contact">צור קשר</a></li>
+      </ul>
+      <a class="btn btn-solid btn-block" href="#booking">קביעת תור</a>
+    </nav>
+  </div>
+
   <main id="main">
-    <section class="hero wrap" id="top">
-      <div class="hero-copy">
-        <p class="eyebrow">רגע שקט</p>
-        <h1 id="hero-title">ספא משפחתי</h1>
-        <p id="hero-tagline" class="tagline"></p>
-        <p id="hero-welcome" class="welcome" hidden></p>
-        <a class="button" href="#booking">לקביעת תור</a>
+    <!-- 1 · בית -->
+    <section class="hero" id="home" aria-labelledby="hero-title">
+      <div class="hero-media">
+        <img id="hero-photo" src="assets/images/hero-candles-glow.webp"
+             srcset="assets/images/hero-candles-glow-sm.webp 720w, assets/images/hero-candles-glow.webp 2000w"
+             sizes="100vw" alt="נרות דולקים באור חם ליד חלון, עם ענף עלים יבשים" fetchpriority="high">
       </div>
-      <figure class="hero-frame">
-        <img id="hero-photo" src="images/hero.svg" alt="">
-      </figure>
+      <div class="hero-content">
+        <p class="eyebrow hero-eyebrow">ספא ביתי · משפחתי</p>
+        <h1 id="hero-title" data-site-name>הספא של הבנות</h1>
+        <p class="hero-tagline" id="hero-tagline">רגע של פינוק משפחתי</p>
+        <p class="hero-welcome" id="hero-welcome" hidden></p>
+        <div class="hero-actions">
+          <a class="btn btn-light" href="#booking">קביעת תור</a>
+          <a class="btn btn-ghost-light" href="#treatments">לטיפולים ולמחירים</a>
+        </div>
+      </div>
+      <a class="scroll-cue" href="#highlights" aria-label="גלילה למטה"><span></span></a>
     </section>
 
-    <section id="story" class="section wrap" hidden>
-      <div class="section-head">
-        <h2>הסיפור שלנו</h2>
-      </div>
-      <p id="story-text" class="prose"></p>
+    <section class="highlights" id="highlights" aria-label="מה מחכה לכם">
+      <ul class="highlights-list wrap">
+        <li class="reveal">
+          <svg class="line-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <path d="M8 30c5-4 11-4 16 0s11 4 16 0"/><path d="M8 37c5-4 11-4 16 0s11 4 16 0"/><path d="M24 22c-4-3-5-8-1-13 4 5 4 10 1 13z"/>
+          </svg>
+          <h2>אווירה רגועה</h2>
+          <p>אור רך, מוזיקה שקטה וזמן שכולו שלכם.</p>
+        </li>
+        <li class="reveal">
+          <svg class="line-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <path d="M20 8h8v5h-8z"/><path d="M19 13h10l3 6v19a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V19z"/><path d="M24 25c-2.5 3-2.5 6 0 8 2.5-2 2.5-5 0-8z"/>
+          </svg>
+          <h2>שמנים טבעיים</h2>
+          <p>תכשירים עדינים, ריחות של צמחים ומגבות חמות.</p>
+        </li>
+        <li class="reveal">
+          <svg class="line-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <path d="M24 39s-13-7.5-13-17a7 7 0 0 1 13-3.5A7 7 0 0 1 37 22c0 9.5-13 17-13 17z"/>
+          </svg>
+          <h2>יחס אישי</h2>
+          <p>טיפול אחד בכל פעם, בתשומת לב ובאהבה.</p>
+        </li>
+      </ul>
     </section>
 
-    <section id="treatments" class="section wrap">
-      <div class="section-head">
-        <h2>הטיפולים</h2>
-        <p id="treatments-intro"></p>
+    <!-- 2 · טיפולים ומחירים -->
+    <section class="section" id="treatments" aria-labelledby="treatments-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">01 · הטיפולים</p>
+          <h2 id="treatments-title">טיפולים ומחירים</h2>
+          <p class="lead">כל טיפול נעשה בנחת, עם תכשירים עדינים ותשומת לב לפרטים הקטנים. בוחרים את מה שמתאים לכם — ואנחנו נדאג לשאר.</p>
+        </header>
+        <div class="filters" id="category-filters" role="group" aria-label="סינון לפי קטגוריה" hidden></div>
+        <div class="treatment-grid" id="treatments-list" aria-live="polite" aria-busy="true">
+          <div class="treatment-card is-skeleton" aria-hidden="true"><div class="sk sk-media"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div>
+          <div class="treatment-card is-skeleton" aria-hidden="true"><div class="sk sk-media"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div>
+          <div class="treatment-card is-skeleton" aria-hidden="true"><div class="sk sk-media"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div>
+        </div>
       </div>
-      <div id="category-bar" class="chips"></div>
-      <div id="treatments-list" class="cards"></div>
     </section>
 
-    <section id="gallery" class="section wrap" hidden>
-      <div class="section-head">
-        <h2>גלריה</h2>
+    <!-- 3 · גלריה -->
+    <section class="section section-sand" id="gallery" aria-labelledby="gallery-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">02 · גלריה</p>
+          <h2 id="gallery-title">רגעים מהספא</h2>
+          <p class="lead">מגבות מגולגלות, נרות דולקים וריח של אקליפטוס — הצצה קטנה לאווירה.</p>
+        </header>
+        <div class="gallery-grid" id="gallery-list"></div>
       </div>
-      <div id="gallery-list" class="gallery-grid"></div>
     </section>
 
-    <section id="hours" class="section wrap">
-      <div class="section-head">
-        <h2>שעות פעילות</h2>
-        <p id="hours-intro"></p>
+    <!-- 4 · אודות והחוויה -->
+    <section class="section" id="about" aria-labelledby="about-title">
+      <div class="wrap about-grid">
+        <figure class="about-media reveal">
+          <img src="assets/images/rolled-towels-candles-honey-sm.webp"
+               srcset="assets/images/rolled-towels-candles-honey-sm.webp 720w, assets/images/rolled-towels-candles-honey.webp 1400w"
+               sizes="(max-width: 860px) 100vw, 40vw" loading="lazy" width="720" height="1080"
+               alt="מגבות מגולגלות, נר דולק וצנצנת דבש על משטח בהיר">
+        </figure>
+        <div class="about-copy reveal">
+          <p class="eyebrow">03 · אודות</p>
+          <h2 id="about-title">ספא קטן, בבית, עם הרבה לב</h2>
+          <div class="about-text" id="about-text"></div>
+          <p class="signature">באהבה, <span data-site-name>הספא של הבנות</span></p>
+        </div>
       </div>
-      <div id="hours-list" class="hours-list"></div>
-      <div id="contact" class="contact"></div>
+
+      <div class="wrap experience">
+        <header class="section-head section-head-center reveal">
+          <p class="eyebrow">החוויה</p>
+          <h2>מה מחכה לכם</h2>
+        </header>
+        <ol class="steps-list">
+          <li class="reveal"><span class="step-num">01</span><h3>הגעה</h3><p>מקבלים אתכם בחיוך, מורידים נעליים ומשאירים את היום בחוץ.</p></li>
+          <li class="reveal"><span class="step-num">02</span><h3>תה ומגבת חמה</h3><p>כוס תה צמחים ומגבת חמימה — רגע להתמקם ולנשום.</p></li>
+          <li class="reveal"><span class="step-num">03</span><h3>הטיפול</h3><p>הטיפול שבחרתם, בקצב שלכם, עם תכשירים עדינים ושמנים טבעיים.</p></li>
+          <li class="reveal"><span class="step-num">04</span><h3>רגע של שקט</h3><p>בסוף לא ממהרים: עוד כמה דקות של שקט לפני שחוזרים לעולם.</p></li>
+        </ol>
+      </div>
+
+      <div class="wrap faq" id="faq">
+        <header class="section-head reveal">
+          <p class="eyebrow">שאלות נפוצות</p>
+          <h2>כל מה שרציתם לדעת</h2>
+        </header>
+        <div class="faq-list reveal">
+          <details>
+            <summary>איך קובעים תור?</summary>
+            <div class="faq-body"><p>גוללים ל«קביעת תור», בוחרים טיפול, יום ושעה פנויה, ומשאירים שם וטלפון. מיד בסוף מקבלים קוד תור בן 6 תווים — וזהו, התור שמור.</p></div>
+          </details>
+          <details>
+            <summary>איך מבטלים או משנים תור?</summary>
+            <div class="faq-body"><p>בתחתית אזור קביעת התור יש «ביטול תור קיים». מקלידים את הקוד שקיבלתם, והתור מתבטל. רוצים מועד אחר? מבטלים וקובעים מחדש. נשמח אם תעדכנו כמה שיותר מוקדם.</p></div>
+          </details>
+          <details>
+            <summary>מה כדאי להביא?</summary>
+            <div class="faq-body"><p>רק את עצמכם. מגבות, תכשירים וכוס תה מחכים כאן. לטיפולי רגליים נוח להגיע בבגד שקל להפשיל.</p></div>
+          </details>
+          <details>
+            <summary>אפשר להגיע עם ילדים?</summary>
+            <div class="faq-body"><p>בשמחה — זה ספא משפחתי. ילדים מוזמנים לטיפול משלהם, ומתחת לגיל 10 מגיעים עם מבוגר שמלווה אותם.</p></div>
+          </details>
+          <details>
+            <summary>איך שומרים על ניקיון והיגיינה?</summary>
+            <div class="faq-body"><p>מגבת נקייה לכל אורח, כלים שמנוקים ומחוטאים אחרי כל טיפול, ושולחן עבודה מסודר. לפני כל טיפול שוטפות ידיים היטב.</p></div>
+          </details>
+          <details>
+            <summary>איך משלמים?</summary>
+            <div class="faq-body"><p>התשלום במקום, בסוף הטיפול, לפי המחיר שמופיע באתר. אין צורך בכרטיס אשראי כדי לקבוע תור.</p></div>
+          </details>
+        </div>
+      </div>
     </section>
 
-    <section id="booking" class="section wrap">
-      <div class="section-head">
-        <h2>קביעת תור</h2>
+    <!-- 5 · קביעת תור -->
+    <section class="section section-sand booking-section" id="booking" aria-labelledby="booking-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">04 · קביעת תור</p>
+          <h2 id="booking-title">קביעת תור</h2>
+          <p class="lead">בוחרים טיפול, יום ושעה פנויה. בכל יום מופיע גם התאריך העברי.</p>
+        </header>
+
+        <div class="booking-status" id="booking-status" role="status" hidden></div>
+
+        <div class="booking-layout" id="booking-layout">
+          <div class="booking-main">
+            <div class="booking-step">
+              <h3 class="step-title"><span class="step-index">1</span><label for="treatment-select">בחירת טיפול</label></h3>
+              <div class="select-wrap">
+                <select id="treatment-select" name="treatmentId" disabled>
+                  <option value="">טוענים טיפולים…</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="booking-step">
+              <h3 class="step-title" id="calendar-heading"><span class="step-index">2</span>בחירת יום</h3>
+              <div class="calendar" id="calendar">
+                <div class="cal-head">
+                  <button type="button" class="cal-nav" id="cal-prev" aria-label="לחודש הקודם">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
+                  </button>
+                  <div class="cal-title" aria-live="polite">
+                    <span class="cal-month" id="cal-month"></span>
+                    <span class="cal-heb" id="cal-heb-span"></span>
+                  </div>
+                  <button type="button" class="cal-nav" id="cal-next" aria-label="לחודש הבא">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>
+                  </button>
+                </div>
+                <div class="cal-grid" id="cal-grid" role="grid" aria-labelledby="calendar-heading"></div>
+                <ul class="cal-legend" aria-label="מקרא">
+                  <li><span class="lg lg-available"></span>פנוי</li>
+                  <li><span class="lg lg-today"></span>היום</li>
+                  <li><span class="lg lg-selected"></span>נבחר</li>
+                  <li><span class="lg lg-closed"></span>סגור</li>
+                  <li><span class="lg lg-later"></span>טרם נפתח להזמנה</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="booking-step" id="slots-step">
+              <h3 class="step-title"><span class="step-index">3</span>בחירת שעה</h3>
+              <div class="slots" id="slots" aria-live="polite">
+                <p class="hint">בחרו יום בלוח כדי לראות את השעות הפנויות.</p>
+              </div>
+            </div>
+
+            <div class="booking-step">
+              <h3 class="step-title"><span class="step-index">4</span>הפרטים שלכם</h3>
+              <form id="booking-form" class="booking-form" novalidate>
+                <div class="field">
+                  <label for="bf-name">שם מלא</label>
+                  <input id="bf-name" name="name" type="text" autocomplete="name" required maxlength="80">
+                  <p class="field-error" id="bf-name-error"></p>
+                </div>
+                <div class="field">
+                  <label for="bf-phone">טלפון</label>
+                  <input id="bf-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="30" placeholder="050-0000000">
+                  <p class="field-error" id="bf-phone-error"></p>
+                </div>
+                <div class="field field-email">
+                  <label for="bf-email">דוא״ל <span class="optional">(לא חובה)</span></label>
+                  <input id="bf-email" name="email" type="email" autocomplete="email" dir="ltr" maxlength="120">
+                  <p class="field-error" id="bf-email-error"></p>
+                </div>
+                <div class="field field-wide">
+                  <label for="bf-notes">הערות <span class="optional">(לא חובה)</span></label>
+                  <textarea id="bf-notes" name="notes" rows="3" maxlength="500" placeholder="רגישויות, בקשות מיוחדות, או סתם מילה טובה"></textarea>
+                </div>
+                <dl class="summary-list form-summary" id="form-summary" aria-label="סיכום התור"></dl>
+                <p class="form-error" id="booking-error" role="alert"></p>
+                <button class="btn btn-solid btn-block" type="submit" id="booking-submit">שמירת התור</button>
+              </form>
+            </div>
+          </div>
+
+          <aside class="booking-summary" aria-labelledby="summary-title">
+            <div class="summary-card" id="summary-card">
+              <p class="eyebrow">סיכום</p>
+              <h3 id="summary-title">התור שלכם</h3>
+              <dl class="summary-list" id="summary-list"></dl>
+              <p class="summary-note">התשלום במקום, בסוף הטיפול.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="confirmation" id="confirmation" tabindex="-1" hidden></div>
+
+        <details class="cancel-box" id="cancel">
+          <summary>ביטול תור קיים</summary>
+          <form id="cancel-form" class="cancel-form" novalidate>
+            <p>מקלידים את הקוד בן 6 התווים שקיבלתם כשקבעתם את התור.</p>
+            <div class="cancel-row">
+              <label class="visually-hidden" for="cancel-code">קוד התור</label>
+              <input id="cancel-code" name="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" placeholder="AB23CD">
+              <button class="btn btn-outline" type="submit">ביטול התור</button>
+            </div>
+            <p id="cancel-result" class="form-note" role="status"></p>
+          </form>
+        </details>
       </div>
-      <div id="booking-panel" class="booking-card"></div>
     </section>
 
-    <section id="cancel" class="section wrap">
-      <div class="section-head">
-        <h2>ביטול תור</h2>
-        <p id="cancel-help">יש קוד בן 6 תווים שקיבלתם כשהתור נשמר. איתו אפשר לבטל.</p>
+    <!-- 6 · צור קשר -->
+    <section class="section" id="contact" aria-labelledby="contact-title">
+      <div class="wrap contact-grid">
+        <div class="contact-copy reveal">
+          <p class="eyebrow">05 · צור קשר</p>
+          <h2 id="contact-title">נשמח לשמוע מכם</h2>
+          <p class="lead" id="contact-lead">שאלה, בקשה מיוחדת או מתנה למישהו אהוב? כתבו לנו.</p>
+          <ul class="contact-list" id="contact-list"></ul>
+        </div>
+        <div class="hours-card reveal">
+          <h3>שעות פעילות</h3>
+          <table class="hours-table" id="hours-table">
+            <caption class="visually-hidden">שעות הפעילות לפי ימים</caption>
+            <tbody id="hours-body">
+              <tr class="is-skeleton"><td colspan="2"><div class="sk sk-line"></div></td></tr>
+              <tr class="is-skeleton"><td colspan="2"><div class="sk sk-line"></div></td></tr>
+              <tr class="is-skeleton"><td colspan="2"><div class="sk sk-line"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <form id="cancel-form" class="booking-card cancel-card" novalidate>
-        <label class="field" for="cancel-code">קוד התור
-          <input id="cancel-code" name="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" inputmode="text" placeholder="לדוגמה AB23CD">
-        </label>
-        <button class="button" type="submit">ביטול התור</button>
-        <p id="cancel-result" class="form-note" role="status"></p>
-      </form>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="wrap">
-      <p><span id="footer-name">ספא משפחתי</span> · <span id="footer-year"></span></p>
-      <p class="fine">התורים נשמרים בגיליון. הטקסטים, המחירים והתמונות מתעדכנים משם.</p>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <span class="footer-name" data-site-name>הספא של הבנות</span>
+        <span class="footer-tag" id="footer-tagline">רגע של פינוק משפחתי</span>
+      </div>
+      <nav class="footer-nav" aria-label="קישורים בתחתית">
+        <a href="#treatments">טיפולים</a>
+        <a href="#booking">קביעת תור</a>
+        <a href="#cancel" id="footer-cancel">ביטול תור</a>
+        <a href="#contact">צור קשר</a>
+      </nav>
+      <p class="footer-fine">© <span id="footer-year">2026</span> · נבנה באהבה, בבית</p>
     </div>
   </footer>
 
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="תצוגת תמונה" hidden>
+    <button type="button" class="lb-close" data-lb="close" aria-label="סגירה">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button type="button" class="lb-nav lb-prev" data-lb="prev" aria-label="התמונה הקודמת">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+    <figure class="lb-figure">
+      <div class="lb-stage" id="lb-stage"></div>
+      <figcaption class="lb-caption"><span id="lb-caption"></span><span class="lb-count" id="lb-count"></span></figcaption>
+    </figure>
+    <button type="button" class="lb-nav lb-next" data-lb="next" aria-label="התמונה הבאה">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
   <script src="config.js"></script>
+  <script src="assets/js/hebrew-date.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
