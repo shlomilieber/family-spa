@@ -886,6 +886,109 @@ function upcomingCountLabel_(count) {
 }
 
 /**
+ * המעטפת המשותפת של מיילי ההתראה (תור חדש, ביטול ומשוב): כותרת המסמך, תמונת הפתיחה עם הלוגו, והחותמת.
+ * o: { subject, preheader, hero, siteName, heroPadding, eyebrow, eyebrowStyle, titleSize, subtitleHtml, content:[שורות HTML], footerNote, stamp }
+ */
+function emailLayout_(o) {
+  var C = EMAIL_COLORS;
+  var hero = o.hero;
+  var siteName = o.siteName;
+  var stamp = o.stamp;
+  var h = [];
+  h.push('<!DOCTYPE html>');
+  h.push('<html dir="rtl" lang="he">');
+  h.push('<head>');
+  h.push('<meta charset="utf-8">');
+  h.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
+  h.push('<meta name="color-scheme" content="light">');
+  h.push('<meta name="supported-color-schemes" content="light">');
+  h.push('<title>' + escapeHtml_(o.subject) + '</title>');
+  h.push('</head>');
+  h.push(
+    '<body dir="rtl" style="margin:0;padding:0;background-color:' + C.linen + ';' +
+      '-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">'
+  );
+  // טקסט תצוגה מקדימה בתיבת הדואר
+  h.push(
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.linen + ';font-size:1px;line-height:1px;">' +
+      escapeHtml_(o.preheader) +
+      '</div>'
+  );
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
+      'style="background-color:' + C.linen + ';border-collapse:collapse;" dir="rtl">'
+  );
+  h.push('<tr><td align="center" style="padding:24px 10px 32px 10px;">');
+  h.push(
+    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.paper + '" ' +
+      'style="width:100%;max-width:640px;background-color:' + C.paper + ';border:1px solid ' + C.sand + ';' +
+      'border-radius:18px;border-collapse:separate;overflow:hidden;" dir="rtl">'
+  );
+
+  // כותרת עם תמונה ושכבה כהה
+  h.push(
+    '<tr><td background="' + escapeHtml_(hero) + '" bgcolor="' + C.charcoal + '" valign="middle" ' +
+      'style="background-image:url(\'' + escapeHtml_(hero) + '\');background-size:cover;background-position:center;' +
+      'background-repeat:no-repeat;background-color:' + C.charcoal + ';border-radius:17px 17px 0 0;">'
+  );
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
+      '<tr><td align="center" style="background-color:' + C.charcoal + ';background-color:rgba(36,30,25,0.58);' +
+      'padding:' + o.heroPadding + ';text-align:center;border-radius:17px 17px 0 0;">'
+  );
+  h.push(emailLogoHtml_());
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:4px;color:' + C.champagne + ';' +
+      o.eyebrowStyle + 'margin:0 0 14px 0;">' + o.eyebrow + '</div>'
+  );
+  h.push(
+    '<h1 style="margin:0;font-family:' + EMAIL_TITLE_FONT + ';font-size:' + o.titleSize + ';line-height:1.2;font-weight:normal;' +
+      'color:#ffffff;text-shadow:0 1px 8px rgba(0,0,0,0.45);">' + escapeHtml_(siteName) + '</h1>'
+  );
+  h.push(
+    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:16px auto 14px auto;">' +
+      '<tr><td width="64" height="1" style="width:64px;height:1px;line-height:1px;font-size:1px;background-color:' +
+      C.champagne + ';">&nbsp;</td></tr></table>'
+  );
+  h.push(
+    '<p style="margin:0;font-family:' + EMAIL_FONT + ';font-size:16px;line-height:1.5;color:#f6f1ea;' +
+      'text-shadow:0 1px 6px rgba(0,0,0,0.45);">' + o.subtitleHtml + '</p>'
+  );
+  h.push('</td></tr></table>');
+  h.push('</td></tr>');
+
+  h = h.concat(o.content || []);
+
+  // חותמת
+  h.push('<tr><td style="padding:26px 28px 30px 28px;text-align:center;">');
+  h.push(
+    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto;">' +
+      '<tr><td width="48" height="1" style="width:48px;height:1px;line-height:1px;font-size:1px;background-color:' +
+      C.champagne + ';">&nbsp;</td></tr></table>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:17px;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
+      escapeHtml_(siteName) + '</div>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:13px;line-height:1.6;margin:0 0 10px 0;">' +
+      '<a href="' + EMAIL_SITE_URL + '" style="color:' + C.sage + ';text-decoration:underline;">לאתר הספא</a></div>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;line-height:1.6;color:' + C.muted + ';">' +
+      o.footerNote + (stamp ? ' · ' + escapeHtml_(stamp) : '') + '</div>'
+  );
+  h.push('</td></tr>');
+
+  h.push('</table>');
+  h.push('</td></tr></table>');
+  h.push('</body>');
+  h.push('</html>');
+
+  return h.join('\n');
+}
+
+/**
  * בונה את המייל. פונקציה טהורה (חוץ מ-Utilities.formatDate כש-now הוא Date) — נבדקת ב-node.
  * type: 'new' | 'cancel'
  * booking: התור שגרם להודעה { code, date, time, treatment, duration, name, phone, family, email, notes }
@@ -946,67 +1049,6 @@ function buildScheduleEmail_(type, booking, upcoming, settings, now) {
 
   // ---------- HTML ----------
   var h = [];
-  h.push('<!DOCTYPE html>');
-  h.push('<html dir="rtl" lang="he">');
-  h.push('<head>');
-  h.push('<meta charset="utf-8">');
-  h.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
-  h.push('<meta name="color-scheme" content="light">');
-  h.push('<meta name="supported-color-schemes" content="light">');
-  h.push('<title>' + escapeHtml_(subject) + '</title>');
-  h.push('</head>');
-  h.push(
-    '<body dir="rtl" style="margin:0;padding:0;background-color:' + C.linen + ';' +
-      '-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">'
-  );
-  // טקסט תצוגה מקדימה בתיבת הדואר
-  h.push(
-    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.linen + ';font-size:1px;line-height:1px;">' +
-      escapeHtml_(bannerTitle + ' ' + (b.name || '') + ' · ' + treatment + ' · ' + gregorianLabel_(b.date) + ' ' + (b.time || '')) +
-      '</div>'
-  );
-  h.push(
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
-      'style="background-color:' + C.linen + ';border-collapse:collapse;" dir="rtl">'
-  );
-  h.push('<tr><td align="center" style="padding:24px 10px 32px 10px;">');
-  h.push(
-    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.paper + '" ' +
-      'style="width:100%;max-width:640px;background-color:' + C.paper + ';border:1px solid ' + C.sand + ';' +
-      'border-radius:18px;border-collapse:separate;overflow:hidden;" dir="rtl">'
-  );
-
-  // כותרת עם תמונה ושכבה כהה
-  h.push(
-    '<tr><td background="' + escapeHtml_(hero) + '" bgcolor="' + C.charcoal + '" valign="middle" ' +
-      'style="background-image:url(\'' + escapeHtml_(hero) + '\');background-size:cover;background-position:center;' +
-      'background-repeat:no-repeat;background-color:' + C.charcoal + ';border-radius:17px 17px 0 0;">'
-  );
-  h.push(
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
-      '<tr><td align="center" style="background-color:' + C.charcoal + ';background-color:rgba(36,30,25,0.58);' +
-      'padding:58px 28px 50px 28px;text-align:center;border-radius:17px 17px 0 0;">'
-  );
-  h.push(emailLogoHtml_());
-  h.push(
-    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:4px;color:' + C.champagne + ';' +
-      'text-transform:uppercase;margin:0 0 14px 0;">✦ יומן הספא ✦</div>'
-  );
-  h.push(
-    '<h1 style="margin:0;font-family:' + EMAIL_TITLE_FONT + ';font-size:34px;line-height:1.2;font-weight:normal;' +
-      'color:#ffffff;text-shadow:0 1px 8px rgba(0,0,0,0.45);">' + escapeHtml_(siteName) + '</h1>'
-  );
-  h.push(
-    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:16px auto 14px auto;">' +
-      '<tr><td width="64" height="1" style="width:64px;height:1px;line-height:1px;font-size:1px;background-color:' +
-      C.champagne + ';">&nbsp;</td></tr></table>'
-  );
-  h.push(
-    '<p style="margin:0;font-family:' + EMAIL_FONT + ';font-size:16px;line-height:1.5;color:#f6f1ea;' +
-      'text-shadow:0 1px 6px rgba(0,0,0,0.45);">' + escapeHtml_(tagline) + '</p>'
-  );
-  h.push('</td></tr></table>');
-  h.push('</td></tr>');
 
   // באנר השינוי
   h.push('<tr><td style="padding:28px 28px 6px 28px;">');
@@ -1189,38 +1231,27 @@ function buildScheduleEmail_(type, booking, upcoming, settings, now) {
     h.push('</td></tr>');
   }
 
-  // חותמת
-  h.push('<tr><td style="padding:26px 28px 30px 28px;text-align:center;">');
-  h.push(
-    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto;">' +
-      '<tr><td width="48" height="1" style="width:48px;height:1px;line-height:1px;font-size:1px;background-color:' +
-      C.champagne + ';">&nbsp;</td></tr></table>'
-  );
-  h.push(
-    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:17px;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
-      escapeHtml_(siteName) + '</div>'
-  );
-  h.push(
-    '<div style="font-family:' + EMAIL_FONT + ';font-size:13px;line-height:1.6;margin:0 0 10px 0;">' +
-      '<a href="' + EMAIL_SITE_URL + '" style="color:' + C.sage + ';text-decoration:underline;">לאתר הספא</a></div>'
-  );
-  h.push(
-    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;line-height:1.6;color:' + C.muted + ';">' +
-      'ההודעה נשלחה אוטומטית ממערכת התורים' + (stamp ? ' · ' + escapeHtml_(stamp) : '') + '</div>'
-  );
-  h.push('</td></tr>');
-
-  h.push('</table>');
-  h.push('</td></tr></table>');
-  h.push('</body>');
-  h.push('</html>');
 
   text.push('');
   text.push('—');
   text.push(siteName + ' · ' + EMAIL_SITE_URL);
   if (stamp) text.push('ההודעה נשלחה אוטומטית ממערכת התורים · ' + stamp);
 
-  return { subject: subject, body: text.join('\n'), htmlBody: h.join('\n') };
+  var htmlBody = emailLayout_({
+    subject: subject,
+    preheader: bannerTitle + ' ' + (b.name || '') + ' · ' + treatment + ' · ' + gregorianLabel_(b.date) + ' ' + (b.time || ''),
+    hero: hero,
+    siteName: siteName,
+    heroPadding: '58px 28px 50px 28px',
+    eyebrow: '✦ יומן הספא ✦',
+    eyebrowStyle: 'text-transform:uppercase;',
+    titleSize: '34px',
+    subtitleHtml: escapeHtml_(tagline),
+    content: h,
+    footerNote: 'ההודעה נשלחה אוטומטית ממערכת התורים',
+    stamp: stamp
+  });
+  return { subject: subject, body: text.join('\n'), htmlBody: htmlBody };
 }
 
 /** קישור לטופס המשוב עם קוד התור. קוד לא תקין → מחרוזת ריקה. */
@@ -1284,63 +1315,6 @@ function buildFeedbackEmail_(fb, settings, now) {
   text.push(f.message ? String(f.message) : '—');
 
   var h = [];
-  h.push('<!DOCTYPE html>');
-  h.push('<html dir="rtl" lang="he">');
-  h.push('<head>');
-  h.push('<meta charset="utf-8">');
-  h.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
-  h.push('<meta name="color-scheme" content="light">');
-  h.push('<meta name="supported-color-schemes" content="light">');
-  h.push('<title>' + escapeHtml_(subject) + '</title>');
-  h.push('</head>');
-  h.push('<body dir="rtl" style="margin:0;padding:0;background-color:' + C.linen + ';-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">');
-  h.push(
-    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.linen + ';font-size:1px;line-height:1px;">' +
-      escapeHtml_('משוב מ' + who + ' · ' + (starsText_(overall) || '') + (treatment ? ' · ' + treatment : '')) +
-      '</div>'
-  );
-  h.push(
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
-      'style="background-color:' + C.linen + ';border-collapse:collapse;" dir="rtl">'
-  );
-  h.push('<tr><td align="center" style="padding:24px 10px 32px 10px;">');
-  h.push(
-    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.paper + '" ' +
-      'style="width:100%;max-width:640px;background-color:' + C.paper + ';border:1px solid ' + C.sand + ';' +
-      'border-radius:18px;border-collapse:separate;overflow:hidden;" dir="rtl">'
-  );
-
-  // כותרת
-  h.push(
-    '<tr><td background="' + escapeHtml_(hero) + '" bgcolor="' + C.charcoal + '" valign="middle" ' +
-      'style="background-image:url(\'' + escapeHtml_(hero) + '\');background-size:cover;background-position:center;' +
-      'background-repeat:no-repeat;background-color:' + C.charcoal + ';border-radius:17px 17px 0 0;">'
-  );
-  h.push(
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
-      '<tr><td align="center" style="background-color:' + C.charcoal + ';background-color:rgba(36,30,25,0.58);' +
-      'padding:50px 28px 44px 28px;text-align:center;border-radius:17px 17px 0 0;">'
-  );
-  h.push(emailLogoHtml_());
-  h.push(
-    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:4px;color:' + C.champagne + ';' +
-      'margin:0 0 14px 0;">✦ משוב מאורחת ✦</div>'
-  );
-  h.push(
-    '<h1 style="margin:0;font-family:' + EMAIL_TITLE_FONT + ';font-size:32px;line-height:1.2;font-weight:normal;' +
-      'color:#ffffff;text-shadow:0 1px 8px rgba(0,0,0,0.45);">' + escapeHtml_(siteName) + '</h1>'
-  );
-  h.push(
-    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:16px auto 14px auto;">' +
-      '<tr><td width="64" height="1" style="width:64px;height:1px;line-height:1px;font-size:1px;background-color:' +
-      C.champagne + ';">&nbsp;</td></tr></table>'
-  );
-  h.push(
-    '<p style="margin:0;font-family:' + EMAIL_FONT + ';font-size:16px;line-height:1.5;color:#f6f1ea;' +
-      'text-shadow:0 1px 6px rgba(0,0,0,0.45);">💬 התקבל משוב חדש</p>'
-  );
-  h.push('</td></tr></table>');
-  h.push('</td></tr>');
 
   // מי, מה ומתי
   h.push('<tr><td style="padding:28px 28px 6px 28px;">');
@@ -1438,37 +1412,27 @@ function buildFeedbackEmail_(fb, settings, now) {
   );
   h.push('</td></tr>');
 
-  // חותמת
-  h.push('<tr><td style="padding:26px 28px 30px 28px;text-align:center;">');
-  h.push(
-    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto;">' +
-      '<tr><td width="48" height="1" style="width:48px;height:1px;line-height:1px;font-size:1px;background-color:' +
-      C.champagne + ';">&nbsp;</td></tr></table>'
-  );
-  h.push(
-    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:17px;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
-      escapeHtml_(siteName) + '</div>'
-  );
-  h.push(
-    '<div style="font-family:' + EMAIL_FONT + ';font-size:13px;line-height:1.6;margin:0 0 10px 0;">' +
-      '<a href="' + EMAIL_SITE_URL + '" style="color:' + C.sage + ';text-decoration:underline;">לאתר הספא</a></div>'
-  );
-  h.push(
-    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;line-height:1.6;color:' + C.muted + ';">' +
-      'ההודעה נשלחה אוטומטית מטופס המשוב באתר' + (stamp ? ' · ' + escapeHtml_(stamp) : '') + '</div>'
-  );
-  h.push('</td></tr>');
-  h.push('</table>');
-  h.push('</td></tr></table>');
-  h.push('</body>');
-  h.push('</html>');
 
   text.push('');
   text.push('—');
   text.push(siteName + ' · ' + EMAIL_SITE_URL);
   if (stamp) text.push('ההודעה נשלחה אוטומטית מטופס המשוב באתר · ' + stamp);
 
-  return { subject: subject, body: text.join('\n'), htmlBody: h.join('\n') };
+  var htmlBody = emailLayout_({
+    subject: subject,
+    preheader: 'משוב מ' + who + ' · ' + (starsText_(overall) || '') + (treatment ? ' · ' + treatment : ''),
+    hero: hero,
+    siteName: siteName,
+    heroPadding: '50px 28px 44px 28px',
+    eyebrow: '✦ משוב מאורחת ✦',
+    eyebrowStyle: '',
+    titleSize: '32px',
+    subtitleHtml: '💬 התקבל משוב חדש',
+    content: h,
+    footerNote: 'ההודעה נשלחה אוטומטית מטופס המשוב באתר',
+    stamp: stamp
+  });
+  return { subject: subject, body: text.join('\n'), htmlBody: htmlBody };
 }
 
 function headingHtml_(iso) {
@@ -1863,7 +1827,7 @@ function readGallery_(ss, photos) {
 }
 
 /**
- * תמונות מתיקיית דרייב. PHOTOS_FOLDER_ID ריק = אין תיקייה, והאתר נשאר על images/ ועל כתובות https.
+ * תמונות מתיקיית דרייב. PHOTOS_FOLDER_ID ריק = אין תיקייה, והאתר נשאר על התמונות המובנות ועל כתובות https.
  * המפה: שם קובץ בלי תלות באותיות גדולות, עם סיומת וגם בלי.
  */
 function loadPhotos_() {
@@ -2346,36 +2310,8 @@ function exactColIndex_(headers, aliases) {
 }
 
 function colIndex_(headers, aliases) {
-  var norm = [];
-  var i;
-  for (i = 0; i < headers.length; i++) norm.push(normalizeHeader_(headers[i]));
-  var targets = [];
-  for (i = 0; i < aliases.length; i++) {
-    var target = normalizeHeader_(aliases[i]);
-    if (target) targets.push(target);
-  }
-  var j;
-  for (i = 0; i < targets.length; i++) {
-    j = norm.indexOf(targets[i]);
-    if (j !== -1) return j;
-  }
-  var hits = [];
-  for (j = 0; j < norm.length; j++) {
-    if (!norm[j]) continue;
-    for (i = 0; i < targets.length; i++) {
-      var alias = targets[i];
-      if (alias.length < 4) continue;
-      if (norm[j].indexOf(alias) !== -1 || (norm[j].length >= 4 && alias.indexOf(norm[j]) !== -1)) {
-        hits.push(j);
-        break;
-      }
-    }
-  }
-  var unique = [];
-  for (i = 0; i < hits.length; i++) {
-    if (unique.indexOf(hits[i]) === -1) unique.push(hits[i]);
-  }
-  return unique.length === 1 ? unique[0] : -1;
+  // התאמה מדויקת בלבד (אחרי נרמול רווחים, סימני פיסוק ואותיות גדולות), בלי התאמה חלקית.
+  return exactColIndex_(headers, aliases);
 }
 
 function dayIndexFromName_(value) {

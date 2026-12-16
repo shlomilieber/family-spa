@@ -144,6 +144,11 @@ window.SPA_CONFIG = {
 
 לא שומרים במאגר את `.clasprc.json` ואת `.clasp.json`. יש דוגמה ב-`apps-script/.clasp.json.example`.
 
+### 5. פריסה מלאה מהמחשב: `scripts/deploy.sh`
+
+`scripts/deploy.sh "תיאור קצר"` רץ רק על `main` נקי (בלי שינויים שלא נכנסו ל-commit, והוא עצמו לא עושה commit). הוא מריץ את כל הבדיקות, דוחף את `main` ל-GitHub, מעתיק את `Code.gs` ו-`appsscript.json` לתיקיית ה-clasp הקנונית `/workspace/spa-golive` (אחרי שבדק שהיא מחוברת לסקריפט הנכון), ומריץ `clasp push` ואז `clasp deploy -i` לאותה פריסה, כך שכתובת ה-exec לא משתנה.
+בסוף הוא מחכה שריצת Deploy בגיטהאב תצליח, משווה את הקבצים באתר החי לקבצים במאגר, ובודק ש-`exec?action=catalog` מחזיר `ok` עם מטפלות ומזהי שורות ובלי כתובות מייל. בכל כשל הוא עוצר עם הודעה ברורה.
+
 ## אם משהו לא עובד
 
 - האתר אומר «מצב הקמה»: `apiUrl` ב-`config.js` עדיין ריק, או שהשינוי לא פורסם.
@@ -159,5 +164,6 @@ window.SPA_CONFIG = {
 - `node tests/hebrew-date.test.js` — בודק את התאריך העברי (גימטריה, חגים ידועים, מעברי חודש) בלי דפדפן.
 - `node tests/email-builder.test.js` — טוען את `Code.gs` ובודק את מייל ההתראות: נושא, בריחת HTML, קישור טלפון, תג «חדש», תאריך עברי, מצב ריק, נמענים וגיבוי ל-`NOTIFY_EMAILS`. כותב תצוגה מקדימה ל-`/workspace/spa-e2e/email-preview.html` (אפשר לשנות עם `EMAIL_PREVIEW_DIR`).
 - האתר עצמו סטטי: `python3 -m http.server` בתיקייה הראשית ופותחים את `http://localhost:8000`.
+- `scripts/shots.sh` — מגיש את האתר מקומית ומצלם 4 צילומים ל-`/workspace/spa-previews/` (בית במחשב ובנייד, טופס המשוב, ומייל תור לדוגמה בלי שליחה).
 
 פרטים על הצילומים והאיורים נמצאים ב-`CREDITS.md`.

@@ -11,6 +11,16 @@
 (function () {
   'use strict';
 
+  /* עזרים משותפים מ-assets/js/common.js */
+  var COMMON = window.SPA_COMMON;
+  var apiUrl = COMMON.apiUrl;
+  function api(action, payload) { return COMMON.api(action, payload, 'האתר עדיין לא מחובר למערכת.'); }
+  var isIso = COMMON.isIso;
+  var formatLong = COMMON.formatLong;
+  var setText = COMMON.setText;
+  var clear = COMMON.clear;
+  var el = COMMON.el;
+
   var CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
   var MAX_MESSAGE = 2000;
   var STAR_WORDS = ['', 'לא טוב', 'סביר', 'טוב', 'טוב מאוד', 'מושלם'];
@@ -48,48 +58,6 @@
         if (s.tagline) setText('#footer-tagline', s.tagline);
       }).catch(function () { /* השם נשאר ברירת המחדל */ });
     }
-  }
-
-  /* ---------- API (כמו ב-app.js) ---------- */
-  function apiUrl() {
-    var raw = config && config.apiUrl ? String(config.apiUrl).trim() : '';
-    return /^https:\/\//i.test(raw) ? raw : '';
-  }
-
-  function api(action, payload) {
-    var url = apiUrl();
-    if (!url) return Promise.reject(new Error('האתר עדיין לא מחובר למערכת.'));
-    var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ action: action }, payload || {})),
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: controller ? controller.signal : undefined
-    })
-      .then(function (response) { return response.text(); })
-      .then(function (text) {
-        var cleaned = String(text || '').replace(/^﻿/, '').replace(/^\)\]\}',?\s*/, '');
-        if (!cleaned || cleaned.trim().charAt(0) === '<') throw new Error('השרת לא החזיר נתונים כרגע. נסו שוב בעוד רגע.');
-        var data;
-        try { data = JSON.parse(cleaned); } catch (err) { throw new Error('תשובה לא צפויה מהשרת.'); }
-        if (!data.ok) {
-          var e = new Error(data.error || 'הבקשה לא הצליחה.');
-          e.server = true;
-          throw e;
-        }
-        return data;
-      })
-      .catch(function (err) {
-        if (err && err.name === 'AbortError') throw new Error('החיבור לקח יותר מדי זמן. נסו שוב.');
-        if (err && !err.server && err.message && /failed to fetch|network|load failed|networkerror/i.test(err.message)) {
-          throw new Error('אין חיבור לשרת כרגע. בדקו את החיבור לאינטרנט ונסו שוב.');
-        }
-        throw err;
-      })
-      .finally(function () { if (timer) clearTimeout(timer); });
   }
 
   /* ---------- פרטי התור ---------- */
@@ -280,36 +248,9 @@
     }
   }
 
-  function isIso(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }
-  function formatLong(iso) {
-    var p = iso.split('-').map(Number);
-    try {
-      return new Intl.DateTimeFormat('he-IL', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-        .format(new Date(Date.UTC(p[0], p[1] - 1, p[2])));
-    } catch (err) { return iso; }
-  }
   function addRow(dl, label, value) {
     var dd = el('dd');
     if (value && typeof value === 'object') dd.appendChild(value); else dd.textContent = value;
     dl.appendChild(el('div', {}, el('dt', { text: label }), dd));
-  }
-  function setText(sel, value) { var n = $(sel); if (n) n.textContent = value == null ? '' : value; }
-  function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
-  function el(tag, attrs) {
-    var node = document.createElement(tag);
-    var children = Array.prototype.slice.call(arguments, 2);
-    if (attrs) {
-      Object.keys(attrs).forEach(function (key) {
-        var v = attrs[key];
-        if (key === 'class') node.className = v;
-        else if (key === 'text') node.textContent = v == null ? '' : String(v);
-        else if (v != null && v !== false) node.setAttribute(key, String(v));
-      });
-    }
-    children.forEach(function (c) {
-      if (c == null || c === false || c === '') return;
-      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-    });
-    return node;
   }
 })();
