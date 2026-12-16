@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>משוב על הטיפול · הספא של הבנות</title>
+  <meta name="description" content="איך היה הטיפול? כמה מילים מכם עוזרות לנו להמשיך לפנק.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f6f1ea">
+  <link rel="icon" href="assets/favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://script.google.com">
+  <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500&family=Heebo:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.classList.add('js');</script>
+</head>
+<body class="feedback-page">
+  <a class="skip-link" href="#main">דילוג לתוכן</a>
+
+  <header class="site-header is-solid" id="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="לדף הבית">
+        <img class="brand-mark" src="assets/images/logo-mark.png" width="80" height="80" alt="" decoding="async">
+        <span class="brand-name" data-site-name>הספא של הבנות</span>
+      </a>
+      <a class="text-link fb-home-link" href="./">לאתר הספא</a>
+    </div>
+  </header>
+
+  <main id="main" class="fb-main">
+    <div class="wrap fb-wrap">
+      <div class="fb-intro">
+        <img class="fb-logo" src="assets/images/logo-mark.png" width="170" height="170" alt="הלוגו של ספאדום" decoding="async">
+        <p class="eyebrow">משוב</p>
+        <h1>איך היה הטיפול?</h1>
+        <p class="lead">כמה מילים מכם עוזרות לנו להמשיך לפנק. זה לוקח פחות מדקה.</p>
+      </div>
+
+      <section class="fb-booking" id="fb-booking" aria-live="polite" hidden>
+        <p class="fb-booking-title">הטיפול שלכם</p>
+        <dl class="summary-list" id="fb-booking-list"></dl>
+      </section>
+
+      <form class="fb-form" id="feedback-form" novalidate>
+        <fieldset class="fb-section">
+          <legend class="fb-legend">פרטי התור</legend>
+          <div class="fb-grid">
+            <div class="field">
+              <label for="fb-code">קוד התור</label>
+              <input id="fb-code" name="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" placeholder="AB23CD" required aria-describedby="fb-code-note fb-code-error">
+              <p class="fb-hint" id="fb-code-note">הקוד בן 6 התווים שקיבלתם כשקבעתם את התור.</p>
+              <p class="field-error" id="fb-code-error"></p>
+            </div>
+            <div class="field">
+              <label for="fb-name">השם שלכם</label>
+              <input id="fb-name" name="name" type="text" autocomplete="name" maxlength="80" required aria-describedby="fb-name-error">
+              <p class="field-error" id="fb-name-error"></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="fb-section fb-overall" id="fb-overall" aria-describedby="fb-overall-error">
+          <legend class="fb-legend">החוויה הכללית <span class="fb-required">(חובה)</span></legend>
+          <div class="stars stars-lg" data-stars="overall"></div>
+          <p class="stars-caption" id="fb-overall-caption" aria-hidden="true"></p>
+          <p class="field-error" id="fb-overall-error"></p>
+        </fieldset>
+
+        <fieldset class="fb-section">
+          <legend class="fb-legend">ועוד קצת פרטים <span class="optional">(לא חובה)</span></legend>
+          <div class="fb-rating-row">
+            <span class="fb-rating-label" id="fb-atmosphere-label">אווירה</span>
+            <div class="stars" data-stars="atmosphere" role="radiogroup" aria-labelledby="fb-atmosphere-label"></div>
+          </div>
+          <div class="fb-rating-row">
+            <span class="fb-rating-label" id="fb-cleanliness-label">ניקיון</span>
+            <div class="stars" data-stars="cleanliness" role="radiogroup" aria-labelledby="fb-cleanliness-label"></div>
+          </div>
+          <div class="fb-rating-row">
+            <span class="fb-rating-label" id="fb-therapist-label">המטפלת<span class="fb-therapist-name" id="fb-therapist-name"></span></span>
+            <div class="stars" data-stars="therapistRating" role="radiogroup" aria-labelledby="fb-therapist-label"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="fb-section">
+          <legend class="fb-legend">הייתם ממליצים עלינו?</legend>
+          <div class="fb-choices">
+            <label class="fb-choice"><input type="radio" name="recommend" value="yes"><span>כן</span></label>
+            <label class="fb-choice"><input type="radio" name="recommend" value="maybe"><span>אולי</span></label>
+            <label class="fb-choice"><input type="radio" name="recommend" value="no"><span>לא</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="fb-section">
+          <legend class="fb-legend"><label for="fb-message">משוב כתוב <span class="optional">(לא חובה)</span></label></legend>
+          <div class="field">
+            <textarea id="fb-message" name="message" rows="5" maxlength="2000" placeholder="מה אהבתם? מה היה אפשר לעשות אחרת?" aria-describedby="fb-message-count"></textarea>
+            <p class="fb-hint fb-count" id="fb-message-count">0 / 2000</p>
+          </div>
+        </fieldset>
+
+        <div class="fb-hp" aria-hidden="true">
+          <label for="fb-website">לא למילוי</label>
+          <input id="fb-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+
+        <p class="form-error" id="feedback-error" role="alert"></p>
+        <button class="btn btn-solid btn-block" type="submit" id="feedback-submit">שליחת המשוב</button>
+      </form>
+
+      <div class="confirmation fb-thanks" id="fb-thanks" tabindex="-1" hidden>
+        <svg class="confirm-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="29"/><path d="M20 33l8 8 16-18"/></svg>
+        <p class="eyebrow">המשוב נשלח</p>
+        <h2 id="fb-thanks-title">תודה רבה!</h2>
+        <p>קראנו כל מילה. מחכות לראות אתכם שוב.</p>
+        <div class="confirm-actions">
+          <a class="btn btn-solid" href="./#booking">קביעת תור נוסף</a>
+          <a class="btn btn-outline" href="./">לאתר הספא</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img class="footer-logo" src="assets/images/logo-mark.png" width="120" height="120" alt="" loading="lazy" decoding="async">
+        <span class="footer-name" data-site-name>הספא של הבנות</span>
+        <span class="footer-tag" id="footer-tagline">רגע של פינוק משפחתי</span>
+      </div>
+      <nav class="footer-nav" aria-label="קישורים בתחתית">
+        <a href="./#treatments">טיפולים</a>
+        <a href="./#booking">קביעת תור</a>
+        <a href="./#contact">צור קשר</a>
+      </nav>
+      <p class="footer-fine">© <span id="footer-year">2026</span> · נבנה באהבה, בבית</p>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="assets/js/hebrew-date.js"></script>
+  <script src="assets/js/feedback.js"></script>
+</body>
+</html>

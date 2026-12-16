@@ -19,6 +19,9 @@
   var DOW_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
   var DOW_LONG = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'שבת'];
   var CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+  // הלוגו שבתיקיית התמונות בדרייב הוא הלוגו של האתר, לא תמונה לגלריה — גם אם השרת עוד לא עודכן.
+  var LOGO_DRIVE_IDS = ['1bUSd9gr9_MCSxnNvkp_KY-DSqlyq4VFC'];
+  var LOGO_STEMS = ['לוגו', 'logo'];
 
   /* ---------- Local photography ---------- */
   var PHOTO_GROUPS = {
@@ -484,9 +487,11 @@
     cta.insertAdjacentHTML('beforeend', ICONS.arrow);
     cta.setAttribute('aria-label', 'לקביעת טיפול זה: ' + t.name);
 
+    var therapist = String(t.therapist || '').trim();
     return el('article', { class: 'treatment-card reveal', 'data-id': t.id },
       media,
       el('h3', { text: t.name }),
+      therapist ? el('p', { class: 'treatment-therapist', text: 'מטפלת: ' + therapist }) : null,
       t.description ? el('p', { class: 'treatment-desc', text: t.description }) : null,
       meta,
       cta
@@ -500,7 +505,7 @@
     clear(grid);
     var remote = ((state.catalog && state.catalog.gallery) || [])
       .map(function (g) { return { src: resolveImage(g && g.image), title: String((g && g.title) || ''), caption: String((g && g.caption) || '') }; })
-      .filter(function (g) { return g.src; });
+      .filter(function (g) { return g.src && !isLogoItem(g); });
 
     remote.forEach(function (g) {
       var label = g.caption && g.caption !== g.title ? (g.title ? g.title + ' — ' + g.caption : g.caption) : (g.title || 'תמונה מהספא');
@@ -511,6 +516,21 @@
       var img = localImg(d[0], { sizes: '(max-width: 640px) 50vw, 400px', width: 720, height: d[2] });
       grid.appendChild(galleryTile(img, d[1], IMG + d[0] + '.webp', false));
     });
+  }
+
+  function logoStem(value) {
+    var text = String(value || '').replace(/[\u200e\u200f\ufeff]/g, '').trim().toLowerCase();
+    try { text = decodeURIComponent(text); } catch (err) { /* keep as is */ }
+    text = text.split(/[?#]/)[0];
+    text = text.slice(Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\')) + 1);
+    var dot = text.lastIndexOf('.');
+    return (dot > 0 ? text.slice(0, dot) : text).trim();
+  }
+
+  function isLogoItem(g) {
+    var src = String(g.src || '');
+    for (var i = 0; i < LOGO_DRIVE_IDS.length; i++) if (src.indexOf(LOGO_DRIVE_IDS[i]) !== -1) return true;
+    return [g.title, g.caption, src].some(function (v) { return LOGO_STEMS.indexOf(logoStem(v)) !== -1; });
   }
 
   function galleryTile(img, caption, full, remote) {
@@ -647,7 +667,8 @@
     select.disabled = false;
     select.appendChild(el('option', { value: '', text: 'בחרו טיפול…' }));
     items.forEach(function (t) {
-      var bits = [t.name, formatDuration(t.duration), formatPrice(t.price)].filter(Boolean);
+      var therapist = String(t.therapist || '').trim();
+      var bits = [t.name + (therapist ? ' עם ' + therapist : ''), formatDuration(t.duration), formatPrice(t.price)].filter(Boolean);
       select.appendChild(el('option', { value: t.id, text: bits.join(' · ') }));
     });
     if (!findTreatment(state.treatmentId)) state.treatmentId = '';
@@ -943,6 +964,7 @@
     var t = data.treatment;
     var heb = data.date ? hebrew(data.date) : null;
     addRow(dl, 'טיפול', t ? t.name : '');
+    if (t && String(t.therapist || '').trim()) addRow(dl, 'מטפלת', String(t.therapist).trim());
     addRow(dl, 'משך', t ? formatDuration(t.duration) : '');
     var dateNode = null;
     if (data.date) {
@@ -1128,7 +1150,7 @@
           date: b.date || payload.date,
           time: b.time || payload.time,
           name: b.name || name,
-          treatment: treatment ? Object.assign({}, treatment, { name: b.treatment || treatment.name, duration: b.duration || treatment.duration, price: b.price != null ? b.price : treatment.price }) : null
+          treatment: treatment ? Object.assign({}, treatment, { name: b.treatment || treatment.name, therapist: b.therapist != null ? b.therapist : treatment.therapist, duration: b.duration || treatment.duration, price: b.price != null ? b.price : treatment.price }) : null
         };
         delete state.slotCache[payload.date + '|' + payload.treatmentId];
         form.reset();

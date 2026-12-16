@@ -9,9 +9,14 @@
  * בכל תור חדש ובכל ביטול יוצא מייל אחד לכל הנמענים: מה השתנה, ולוח כל התורים הקרובים המאושרים.
  * תמונות יכולות לבוא מתיקיית דרייב שב-PHOTOS_FOLDER_ID, בלי להעלות קבצים ל-GitHub.
  *
- * פעולות: catalog, slots, book, cancel.
- * book ו-cancel רצים רק מ-POST, ובתוך LockService כדי שלא יישבו שני תורים על אותה שעה.
+ * פעולות: catalog, slots, book, cancel, feedbackInfo, feedback.
+ * book, cancel ו-feedback רצים רק מ-POST. book ו-cancel רצים בתוך LockService כדי שלא יישבו שני תורים על אותה שעה.
  * המחיר ומשך הטיפול נקראים תמיד מלשונית «טיפולים», לא מהדפדפן.
+ *
+ * טיפולים: עמודה A («מזהה») מחזיקה היום את שם המטפלת, ולכן היא לא ייחודית.
+ * המזהה של כל טיפול הוא «row-<מספר השורה>», והשם בעמודה A יוצא לאתר כ-therapist.
+ * משוב: feedback.html שולח action «feedback». התשובות נשמרות בלשונית «משובים» רק אם היא קיימת
+ * (הקוד לא יוצר אותה), ובכל מקרה יוצא מייל לנמעני «מיילים להתראות».
  */
 'use strict';
 
@@ -22,7 +27,10 @@ var MAX_DAYS_AHEAD = 365;
 var DAY_LABELS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
 var TREATMENT_FIELDS = {
+  // עמודה A. בעבר מזהה טכני (T01), היום שם המטפלת. נקראת כמזהה ישן וגם כשם המטפלת.
   id: ['מזהה', 'קוד טיפול', 'id'],
+  // אם תתווסף פעם עמודה ייעודית לשם המטפלת — היא גוברת על עמודה A.
+  therapist: ['מטפלת', 'מטפל', 'שם המטפלת', 'שם המטפל'],
   category: ['קטגוריה', 'סוג'],
   name: ['שם', 'שם הטיפול'],
   description: ['תיאור', 'תאור', 'פירוט'],
@@ -68,6 +76,29 @@ var BOOKING_FIELDS = {
   // בכוונה בלי «תאריך ביטול»: ההתאמה החופשית הייתה משייכת אותו לעמודה «תאריך» ודורסת את תאריך התור בביטול.
   cancelledAt: ['בוטל ב']
 };
+
+/** לשונית המשובים (לא נוצרת אוטומטית). הכותרות מותאמות בדיוק, בלי התאמה חופשית, כי «מטפלת» ו«המטפלת» דומות. */
+var FEEDBACK_SHEET_NAMES = ['משובים', 'משוב'];
+var FEEDBACK_COLUMNS = [
+  { key: 'sentAt', header: 'נשלח ב', aliases: ['נשלח ב', 'נשלח', 'תאריך שליחה'] },
+  { key: 'code', header: 'קוד תור', aliases: ['קוד תור', 'קוד'] },
+  { key: 'name', header: 'שם', aliases: ['שם', 'שם ממלא המשוב'] },
+  { key: 'treatment', header: 'טיפול', aliases: ['טיפול', 'שם הטיפול'] },
+  { key: 'therapist', header: 'מטפלת', aliases: ['מטפלת', 'שם המטפלת', 'מטפל'] },
+  { key: 'treatmentDate', header: 'תאריך הטיפול', aliases: ['תאריך הטיפול', 'תאריך התור', 'תאריך'] },
+  { key: 'overall', header: 'דירוג כללי', aliases: ['דירוג כללי', 'חוויה כללית', 'דירוג'] },
+  { key: 'atmosphere', header: 'אווירה', aliases: ['אווירה'] },
+  { key: 'cleanliness', header: 'ניקיון', aliases: ['ניקיון', 'נקיון'] },
+  { key: 'therapistRating', header: 'המטפלת', aliases: ['המטפלת', 'דירוג המטפלת'] },
+  { key: 'recommend', header: 'ממליצים', aliases: ['ממליצים', 'ממליצים?', 'המלצה'] },
+  { key: 'message', header: 'משוב', aliases: ['משוב', 'משוב כתוב', 'הערות'] }
+];
+var FEEDBACK_RECOMMEND = { yes: 'כן', maybe: 'אולי', no: 'לא' };
+var FEEDBACK_MAX_MESSAGE = 2000;
+
+/** קובץ הלוגו בתיקיית התמונות בדרייב. הוא הלוגו של האתר, לא תמונה לגלריה. */
+var LOGO_FILE_IDS = ['1bUSd9gr9_MCSxnNvkp_KY-DSqlyq4VFC'];
+var LOGO_STEMS = ['לוגו', 'logo'];
 
 /**
  * הרצה חד-פעמית מהעורך של Apps Script (Run > setupProperties).
@@ -146,6 +177,13 @@ function handle_(payload, method) {
       .toLowerCase();
     if (action === 'catalog' || action === '') return catalog_();
     if (action === 'slots') return slots_(payload);
+    if (action === 'feedbackinfo') return feedbackInfo_(payload);
+    if (action === 'feedback') {
+      if (method !== 'post') {
+        return { ok: false, error: 'את הפעולה הזו שולחים רק בבקשת POST.' };
+      }
+      return feedback_(payload);
+    }
     if (action === 'book' || action === 'cancel') {
       if (method !== 'post') {
         return { ok: false, error: 'את הפעולה הזו שולחים רק בבקשת POST.' };
@@ -172,9 +210,21 @@ function catalog_() {
   var model = loadCore_();
   var photos = loadPhotos_();
   var today = todayIso_();
+  var treatments = [];
   var i;
   for (i = 0; i < model.treatments.length; i++) {
-    model.treatments[i].image = resolvePhoto_(model.treatments[i].image, photos.map).substring(0, 800);
+    // רשימת שדות מפורשת: המזהה הישן (legacyId) נשאר פנימי.
+    var t = model.treatments[i];
+    treatments.push({
+      id: t.id,
+      category: t.category,
+      name: t.name,
+      therapist: t.therapist,
+      description: t.description,
+      duration: t.duration,
+      price: t.price,
+      image: resolvePhoto_(t.image, photos.map).substring(0, 800)
+    });
   }
   return {
     ok: true,
@@ -194,7 +244,7 @@ function catalog_() {
       today: today,
       maxDate: addDaysIso_(today, model.settings.daysAhead)
     },
-    treatments: model.treatments,
+    treatments: treatments,
     hours: model.hours,
     blocked: readBlocked_(model.ss),
     gallery: readGallery_(model.ss, photos)
@@ -341,6 +391,7 @@ function createBooking_(payload) {
       date: date,
       time: time,
       treatment: treatment.name,
+      therapist: treatment.therapist || '',
       duration: duration,
       price: price,
       name: name
@@ -396,6 +447,234 @@ function cancelLocked_(code) {
       notes: match.notes
     }
   };
+}
+
+/* ---------------------------------------------------------------------------
+ * משוב
+ * ------------------------------------------------------------------------- */
+
+/** התור לפי קוד: קודם תור פעיל, אחרת גם מבוטל. null אם לא נמצא. */
+function findBookingByCode_(bookings, code) {
+  var fallback = null;
+  var i;
+  for (i = 0; i < bookings.length; i++) {
+    if (bookings[i].code !== code) continue;
+    if (!bookings[i].cancelled) return bookings[i];
+    if (!fallback) fallback = bookings[i];
+  }
+  return fallback;
+}
+
+/**
+ * מתור שמור («עיסוי גוף (row-2)», «עיסוי גוף (אגם)», «עיסוי גוף») → { treatment, therapist }.
+ * 1. (row-N) → הטיפול בשורה הזו.
+ * 2. אחרת לפי שם הטיפול, אם הוא חד-משמעי (או שהסוגריים מכריעים בין כמה טיפולים באותו שם).
+ * 3. טיפול שכבר לא קיים: הסוגריים, אם יש בהם שם בעברית. אחרת המטפלת נשארת ריקה.
+ */
+function bookingTreatmentInfo_(label, treatments) {
+  var text = String(label == null ? '' : label).replace(/\s+/g, ' ').trim();
+  var m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(text);
+  var namePart = m ? m[1].trim() : text;
+  var paren = m ? m[2].trim() : '';
+  var list = treatments || [];
+  var i;
+  if (/^row-\d+$/.test(paren)) {
+    for (i = 0; i < list.length; i++) {
+      if (list[i].id === paren) return { treatment: namePart || list[i].name, therapist: list[i].therapist || '' };
+    }
+  }
+  var byName = [];
+  for (i = 0; i < list.length; i++) {
+    if (namePart && list[i].name === namePart) byName.push(list[i]);
+  }
+  if (byName.length === 1) return { treatment: namePart, therapist: byName[0].therapist || '' };
+  if (byName.length > 1 && paren) {
+    for (i = 0; i < byName.length; i++) {
+      if (byName[i].legacyId === paren || byName[i].therapist === paren) {
+        return { treatment: namePart, therapist: byName[i].therapist || '' };
+      }
+    }
+  }
+  var therapist = paren && /[\u0590-\u05FF]/.test(paren) ? paren.substring(0, 60) : '';
+  if (!therapist && byName.length > 1) {
+    // כמה טיפולים באותו שם: אם לכולם אותה מטפלת — זו היא.
+    var same = byName[0].therapist || '';
+    for (i = 1; i < byName.length; i++) {
+      if ((byName[i].therapist || '') !== same) same = '';
+    }
+    therapist = same;
+  }
+  return { treatment: namePart || text, therapist: therapist };
+}
+
+/** קוד → התור והטיפול שלו, לשימוש פנימי (כולל טלפון ודוא"ל — לא לשלוח החוצה). */
+function lookupFeedbackBooking_(code) {
+  var ss = openSpreadsheet_();
+  var settings = readSettings_(ss);
+  var bookings = readBookings_(bookingsSheet_(ss), settings.slotMinutes);
+  var booking = findBookingByCode_(bookings, code);
+  if (!booking) return { ss: ss, settings: settings, booking: null, info: null };
+  var treatments = [];
+  try {
+    treatments = readTreatments_(ss);
+  } catch (err) {
+    treatments = [];
+  }
+  return { ss: ss, settings: settings, booking: booking, info: bookingTreatmentInfo_(booking.treatment, treatments) };
+}
+
+/** למילוי מראש בטופס המשוב. מחזיר רק שם, טיפול, מטפלת, תאריך ושעה — לעולם לא טלפון או דוא"ל. */
+function feedbackInfo_(payload) {
+  var code = normalizeCode_(payload && payload.code);
+  if (!isCode_(code)) return { ok: false, error: 'הקוד בנוי מ-6 תווים, בלי 0, 1, O, I או L.' };
+  var found = lookupFeedbackBooking_(code);
+  if (!found.booking) return { ok: true, found: false };
+  return {
+    ok: true,
+    found: true,
+    name: String(found.booking.name || '').substring(0, 80),
+    treatment: String(found.info.treatment || '').substring(0, 80),
+    therapist: String(found.info.therapist || '').substring(0, 60),
+    date: found.booking.date || '',
+    time: found.booking.time || ''
+  };
+}
+
+/** 1–5 → מספר. ריק → 0 (לא דורג). כל דבר אחר → NaN. */
+function parseRating_(value) {
+  if (value == null || value === '' || value === 0 || value === '0') return 0;
+  var n = Number(value);
+  if (!isFinite(n) || Math.round(n) !== n || n < 1 || n > 5) return NaN;
+  return n;
+}
+
+function feedback_(payload) {
+  payload = payload || {};
+  // מלכודת לבוטים: שדה נסתר שאדם לא רואה. תשובה «הצליח» בלי לשמור ובלי מייל.
+  if (cleanText_(payload.website, 200) || cleanText_(payload.hp, 200)) return { ok: true };
+
+  var code = normalizeCode_(payload.code);
+  if (!isCode_(code)) return { ok: false, error: 'הקוד בנוי מ-6 תווים, בלי 0, 1, O, I או L.' };
+  var overall = parseRating_(payload.overall);
+  if (!(overall >= 1)) return { ok: false, error: 'נא לדרג את החוויה הכללית (1 עד 5 כוכבים).' };
+  var atmosphere = parseRating_(payload.atmosphere);
+  var cleanliness = parseRating_(payload.cleanliness);
+  var therapistRating = parseRating_(payload.therapistRating);
+  if (isNaN(atmosphere) || isNaN(cleanliness) || isNaN(therapistRating)) {
+    return { ok: false, error: 'אחד הדירוגים לא תקין.' };
+  }
+  var recommendKey = String(payload.recommend == null ? '' : payload.recommend).trim().toLowerCase();
+  if (recommendKey && !FEEDBACK_RECOMMEND.hasOwnProperty(recommendKey)) {
+    return { ok: false, error: 'התשובה ל«ממליצים עלינו?» לא תקינה.' };
+  }
+  var recommend = recommendKey ? FEEDBACK_RECOMMEND[recommendKey] : '';
+  var rawMessage = String(payload.message == null ? '' : payload.message);
+  if (rawMessage.length > FEEDBACK_MAX_MESSAGE + 200) return { ok: false, error: 'המשוב ארוך מדי.' };
+  var message = cleanText_(rawMessage, FEEDBACK_MAX_MESSAGE);
+  var name = cleanText_(payload.name, 80).replace(/\s+/g, ' ');
+
+  var found = lookupFeedbackBooking_(code);
+  if (!found.booking) return { ok: false, error: 'לא מצאנו תור עם הקוד הזה. בדקו את הקוד ונסו שוב.' };
+  if (!name) name = String(found.booking.name || '').substring(0, 80);
+  if (name.length < 2 || !hasLetterOrDigit_(name)) return { ok: false, error: 'נא למלא שם.' };
+
+  var fb = {
+    code: code,
+    name: name,
+    treatment: found.info.treatment,
+    therapist: found.info.therapist,
+    date: found.booking.date,
+    time: found.booking.time,
+    status: found.booking.status,
+    overall: overall,
+    atmosphere: atmosphere,
+    cleanliness: cleanliness,
+    therapistRating: therapistRating,
+    recommend: recommend,
+    message: message
+  };
+
+  try {
+    var stored = withLock_(function () {
+      return { ok: storeFeedback_(found.ss, fb) };
+    });
+    if (!stored || !stored.ok) Logger.log('feedback not stored (no «משובים» tab or busy): ' + code);
+  } catch (err) {
+    Logger.log('feedback store failed: ' + (err && err.message ? err.message : err));
+  }
+
+  try {
+    notifyFeedback_(found.settings, fb);
+  } catch (err) {
+    Logger.log('feedback mail failed: ' + (err && err.message ? err.message : err));
+  }
+  return { ok: true };
+}
+
+/**
+ * שורה חדשה בלשונית «משובים». אם הלשונית לא קיימת — מחזיר false ולא יוצר אותה.
+ * לשונית קיימת וריקה מקבלת שורת כותרות.
+ */
+function storeFeedback_(ss, fb) {
+  var sheet = findSheet_(ss, FEEDBACK_SHEET_NAMES);
+  if (!sheet) return false;
+  var matrix = sheet.getDataRange().getValues();
+  var headers = matrix.length ? matrix[0] : [];
+  var i;
+  if (!headers.length || rowIsBlank_(headers)) {
+    headers = FEEDBACK_COLUMNS.map(function (c) { return c.header; });
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  }
+  var values = {
+    sentAt: Utilities.formatDate(nowDate_(), TZ, 'yyyy-MM-dd HH:mm'),
+    code: fb.code,
+    name: safeCell_(fb.name),
+    treatment: safeCell_(fb.treatment),
+    therapist: safeCell_(fb.therapist),
+    treatmentDate: fb.date ? fb.date + (fb.time ? ' ' + fb.time : '') : '',
+    overall: fb.overall,
+    atmosphere: fb.atmosphere || '',
+    cleanliness: fb.cleanliness || '',
+    therapistRating: fb.therapistRating || '',
+    recommend: fb.recommend,
+    message: safeCell_(fb.message)
+  };
+  var row = [];
+  var textCols = [];
+  var mapped = 0;
+  for (i = 0; i < headers.length; i++) row.push('');
+  FEEDBACK_COLUMNS.forEach(function (col) {
+    var idx = exactColIndex_(headers, col.aliases);
+    if (idx === -1) return;
+    mapped++;
+    row[idx] = values[col.key];
+    if (col.key === 'sentAt' || col.key === 'treatmentDate' || col.key === 'code') textCols.push(idx);
+  });
+  if (!mapped) {
+    // כותרות לא מוכרות: כותבים בסדר הקבוע.
+    row = FEEDBACK_COLUMNS.map(function (col) { return values[col.key]; });
+    textCols = [0, 1, 5];
+  }
+  var rowNumber = Math.max(sheet.getLastRow(), 1) + 1;
+  for (i = 0; i < textCols.length; i++) sheet.getRange(rowNumber, textCols[i] + 1).setNumberFormat('@');
+  sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+  return true;
+}
+
+function notifyFeedback_(settings, fb) {
+  var list = notifyRecipients_(settings);
+  if (!list.length) {
+    Logger.log('feedback: no notify recipients');
+    return;
+  }
+  var email = buildFeedbackEmail_(fb, settings, nowDate_());
+  MailApp.sendEmail({
+    to: list.join(','),
+    subject: email.subject,
+    body: email.body,
+    htmlBody: email.htmlBody,
+    name: emailSiteName_(settings)
+  });
 }
 
 /**
@@ -477,6 +756,18 @@ function sortBookings_(list) {
 
 var EMAIL_DEFAULT_SITE_NAME = 'ספא משפחתי';
 var EMAIL_DEFAULT_HERO = 'https://shlomilieber.github.io/family-spa/assets/images/email-hero.jpg';
+// הלוגו של ספאדום (לוגו.jpeg בתיקיית «תמונות» בדרייב, משותפת לצפייה לכל מי שיש לו קישור).
+var EMAIL_LOGO_URL = 'https://lh3.googleusercontent.com/d/1bUSd9gr9_MCSxnNvkp_KY-DSqlyq4VFC=w400';
+var EMAIL_LOGO_SIZE = 132;
+
+/** הלוגו בראש המייל, מעל שם הספא. */
+function emailLogoHtml_() {
+  return (
+    '<img src="' + EMAIL_LOGO_URL + '" width="' + EMAIL_LOGO_SIZE + '" height="' + EMAIL_LOGO_SIZE + '" alt="" ' +
+      'style="display:block;width:' + EMAIL_LOGO_SIZE + 'px;height:' + EMAIL_LOGO_SIZE + 'px;margin:0 auto 18px auto;' +
+      'border-radius:50%;border:3px solid #ffffff;background-color:#ffffff;">'
+  );
+}
 var EMAIL_SITE_URL = 'https://shlomilieber.github.io/family-spa/';
 var EMAIL_COLORS = {
   linen: '#f6f1ea',
@@ -696,6 +987,7 @@ function buildScheduleEmail_(type, booking, upcoming, settings, now) {
       '<tr><td align="center" style="background-color:' + C.charcoal + ';background-color:rgba(36,30,25,0.58);' +
       'padding:58px 28px 50px 28px;text-align:center;border-radius:17px 17px 0 0;">'
   );
+  h.push(emailLogoHtml_());
   h.push(
     '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:4px;color:' + C.champagne + ';' +
       'text-transform:uppercase;margin:0 0 14px 0;">✦ יומן הספא ✦</div>'
@@ -869,6 +1161,34 @@ function buildScheduleEmail_(type, booking, upcoming, settings, now) {
   }
   h.push('</td></tr>');
 
+  // קישור לטופס המשוב — רק בתור חדש, ורק כשיש קוד תקין
+  var feedbackUrl = isCancel ? '' : feedbackUrl_(b.code);
+  if (feedbackUrl) {
+    text.push('');
+    text.push('נשמח לשמוע איך היה הטיפול 💬');
+    text.push('למילוי טופס משוב (אפשר להעביר את הקישור לאורחת אחרי הטיפול):');
+    text.push(feedbackUrl);
+    h.push('<tr><td style="padding:26px 28px 0 28px;">');
+    h.push(
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
+        'style="background-color:' + C.linen + ';border:1px solid ' + C.sand + ';border-radius:14px;border-collapse:separate;">' +
+        '<tr><td align="center" style="padding:26px 22px 24px 22px;text-align:center;" dir="rtl">' +
+        '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:3px;color:' + C.champagne + ';margin:0 0 8px 0;">✦ משוב ✦</div>' +
+        '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:20px;line-height:1.35;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
+        'נשמח לשמוע איך היה הטיפול</div>' +
+        '<div style="font-family:' + EMAIL_FONT + ';font-size:14px;line-height:1.6;color:' + C.muted + ';margin:0 0 18px 0;">' +
+        'אחרי הטיפול אפשר להעביר את הקישור לאורחת. הקוד של התור כבר ממולא בטופס.</div>' +
+        '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;border-collapse:separate;">' +
+        '<tr><td align="center" bgcolor="' + C.sage + '" style="background-color:' + C.sage + ';border-radius:999px;">' +
+        '<a href="' + escapeHtml_(feedbackUrl) + '" target="_blank" ' +
+        'style="display:inline-block;padding:13px 30px;font-family:' + EMAIL_FONT + ';font-size:15px;font-weight:bold;' +
+        'color:#ffffff;text-decoration:none;border-radius:999px;">למילוי טופס משוב ←</a>' +
+        '</td></tr></table>' +
+        '</td></tr></table>'
+    );
+    h.push('</td></tr>');
+  }
+
   // חותמת
   h.push('<tr><td style="padding:26px 28px 30px 28px;text-align:center;">');
   h.push(
@@ -899,6 +1219,254 @@ function buildScheduleEmail_(type, booking, upcoming, settings, now) {
   text.push('—');
   text.push(siteName + ' · ' + EMAIL_SITE_URL);
   if (stamp) text.push('ההודעה נשלחה אוטומטית ממערכת התורים · ' + stamp);
+
+  return { subject: subject, body: text.join('\n'), htmlBody: h.join('\n') };
+}
+
+/** קישור לטופס המשוב עם קוד התור. קוד לא תקין → מחרוזת ריקה. */
+function feedbackUrl_(code) {
+  var clean = normalizeCode_(code);
+  if (!isCode_(clean)) return '';
+  return EMAIL_SITE_URL + 'feedback.html?code=' + encodeURIComponent(clean);
+}
+
+function starsText_(n) {
+  var v = Math.round(Number(n));
+  if (!(v >= 1 && v <= 5)) return '';
+  return '★★★★★'.substring(0, v) + '☆☆☆☆☆'.substring(0, 5 - v);
+}
+
+function ratingLabel_(n) {
+  var v = Math.round(Number(n));
+  if (!(v >= 1 && v <= 5)) return 'לא דורג';
+  return starsText_(v) + ' (' + v + ' מתוך 5)';
+}
+
+/**
+ * מייל «משוב חדש» לנמעני ההתראות. פונקציה טהורה — נבדקת ב-node.
+ * fb: { code, name, treatment, therapist, date, time, status, overall, atmosphere, cleanliness,
+ *       therapistRating, recommend, message }
+ */
+function buildFeedbackEmail_(fb, settings, now) {
+  var f = fb || {};
+  var siteName = emailSiteName_(settings);
+  var hero = emailHeroUrl_(settings);
+  var stamp = formatStamp_(now);
+  var C = EMAIL_COLORS;
+  var who = String(f.name || '').replace(/[\r\n]+/g, ' ').trim() || 'אורחת';
+  var subject = ('💬 משוב חדש ב-' + siteName + ' — ' + who).replace(/[\r\n]+/g, ' ').substring(0, 200);
+  var treatment = String(f.treatment || '').trim();
+  var therapist = String(f.therapist || '').trim();
+  var hebrew = hebrewDate_(f.date);
+  var dateLine = f.date
+    ? (weekdayLabel_(f.date) ? weekdayLabel_(f.date) + ', ' : '') + gregorianLabel_(f.date)
+    : '';
+  var overall = Math.round(Number(f.overall));
+  var recommend = String(f.recommend || '');
+  var cancelled = isCancelledStatus_(f.status);
+
+  var text = [];
+  text.push(siteName + ' — משוב חדש');
+  text.push('');
+  text.push('מאת: ' + who);
+  if (treatment) text.push('טיפול: ' + treatment);
+  if (therapist) text.push('מטפלת: ' + therapist);
+  if (dateLine) text.push('תאריך הטיפול: ' + dateLine + (hebrew ? ' · ' + hebrew.full : '') + (f.time ? ' · ' + f.time : ''));
+  if (f.code) text.push('קוד תור: ' + f.code + (cancelled ? ' (התור מסומן כמבוטל)' : ''));
+  text.push('');
+  text.push('חוויה כללית: ' + ratingLabel_(overall));
+  text.push('אווירה: ' + ratingLabel_(f.atmosphere));
+  text.push('ניקיון: ' + ratingLabel_(f.cleanliness));
+  text.push('המטפלת: ' + ratingLabel_(f.therapistRating));
+  text.push('ממליצים עלינו: ' + (recommend || 'לא נענה'));
+  text.push('');
+  text.push('משוב כתוב:');
+  text.push(f.message ? String(f.message) : '—');
+
+  var h = [];
+  h.push('<!DOCTYPE html>');
+  h.push('<html dir="rtl" lang="he">');
+  h.push('<head>');
+  h.push('<meta charset="utf-8">');
+  h.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
+  h.push('<meta name="color-scheme" content="light">');
+  h.push('<meta name="supported-color-schemes" content="light">');
+  h.push('<title>' + escapeHtml_(subject) + '</title>');
+  h.push('</head>');
+  h.push('<body dir="rtl" style="margin:0;padding:0;background-color:' + C.linen + ';-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">');
+  h.push(
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.linen + ';font-size:1px;line-height:1px;">' +
+      escapeHtml_('משוב מ' + who + ' · ' + (starsText_(overall) || '') + (treatment ? ' · ' + treatment : '')) +
+      '</div>'
+  );
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
+      'style="background-color:' + C.linen + ';border-collapse:collapse;" dir="rtl">'
+  );
+  h.push('<tr><td align="center" style="padding:24px 10px 32px 10px;">');
+  h.push(
+    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.paper + '" ' +
+      'style="width:100%;max-width:640px;background-color:' + C.paper + ';border:1px solid ' + C.sand + ';' +
+      'border-radius:18px;border-collapse:separate;overflow:hidden;" dir="rtl">'
+  );
+
+  // כותרת
+  h.push(
+    '<tr><td background="' + escapeHtml_(hero) + '" bgcolor="' + C.charcoal + '" valign="middle" ' +
+      'style="background-image:url(\'' + escapeHtml_(hero) + '\');background-size:cover;background-position:center;' +
+      'background-repeat:no-repeat;background-color:' + C.charcoal + ';border-radius:17px 17px 0 0;">'
+  );
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
+      '<tr><td align="center" style="background-color:' + C.charcoal + ';background-color:rgba(36,30,25,0.58);' +
+      'padding:50px 28px 44px 28px;text-align:center;border-radius:17px 17px 0 0;">'
+  );
+  h.push(emailLogoHtml_());
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;letter-spacing:4px;color:' + C.champagne + ';' +
+      'margin:0 0 14px 0;">✦ משוב מאורחת ✦</div>'
+  );
+  h.push(
+    '<h1 style="margin:0;font-family:' + EMAIL_TITLE_FONT + ';font-size:32px;line-height:1.2;font-weight:normal;' +
+      'color:#ffffff;text-shadow:0 1px 8px rgba(0,0,0,0.45);">' + escapeHtml_(siteName) + '</h1>'
+  );
+  h.push(
+    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:16px auto 14px auto;">' +
+      '<tr><td width="64" height="1" style="width:64px;height:1px;line-height:1px;font-size:1px;background-color:' +
+      C.champagne + ';">&nbsp;</td></tr></table>'
+  );
+  h.push(
+    '<p style="margin:0;font-family:' + EMAIL_FONT + ';font-size:16px;line-height:1.5;color:#f6f1ea;' +
+      'text-shadow:0 1px 6px rgba(0,0,0,0.45);">💬 התקבל משוב חדש</p>'
+  );
+  h.push('</td></tr></table>');
+  h.push('</td></tr>');
+
+  // מי, מה ומתי
+  h.push('<tr><td style="padding:28px 28px 6px 28px;">');
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e8efe9" ' +
+      'style="background-color:#e8efe9;border-right:4px solid ' + C.sage + ';border-radius:14px;border-collapse:separate;">'
+  );
+  h.push('<tr><td style="padding:20px 22px 18px 22px;text-align:right;" dir="rtl">');
+  h.push(
+    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:22px;line-height:1.3;color:' + C.sage + ';margin:0 0 12px 0;">' +
+      'משוב מ' + escapeHtml_(who) + '</div>'
+  );
+  h.push('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">');
+  function detail(label, valueHtml) {
+    h.push(
+      '<tr><td valign="top" width="96" style="width:96px;padding:4px 0 4px 10px;font-family:' + EMAIL_FONT + ';' +
+        'font-size:13px;line-height:1.5;color:' + C.muted + ';white-space:nowrap;">' + escapeHtml_(label) + '</td>' +
+        '<td valign="top" style="padding:4px 0;font-family:' + EMAIL_FONT + ';font-size:15px;line-height:1.5;' +
+        'color:' + C.charcoal + ';">' + valueHtml + '</td></tr>'
+    );
+  }
+  detail('שם', '<strong>' + escapeHtml_(who) + '</strong>');
+  detail('טיפול', treatment ? escapeHtml_(treatment) : '<span style="color:' + C.muted + ';">—</span>');
+  detail('מטפלת', therapist ? escapeHtml_(therapist) : '<span style="color:' + C.muted + ';">—</span>');
+  if (dateLine) {
+    detail(
+      'תאריך הטיפול',
+      escapeHtml_(dateLine) +
+        (hebrew ? ' <span style="color:' + C.muted + ';">· ' + escapeHtml_(hebrew.full) + '</span>' : '') +
+        (f.time ? ' · <strong dir="ltr" style="unicode-bidi:embed;">' + escapeHtml_(f.time) + '</strong>' : '')
+    );
+  }
+  if (f.code) {
+    detail(
+      'קוד',
+      '<span dir="ltr" style="font-family:\'Courier New\', monospace;letter-spacing:1px;color:' + C.muted + ';">' +
+        escapeHtml_(f.code) + '</span>' +
+        (cancelled ? ' <span style="color:#b0614c;">(התור מסומן כמבוטל)</span>' : '')
+    );
+  }
+  h.push('</table>');
+  h.push('</td></tr></table>');
+  h.push('</td></tr>');
+
+  // דירוג כללי
+  h.push('<tr><td align="center" style="padding:26px 28px 6px 28px;text-align:center;">');
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:13px;letter-spacing:2px;color:' + C.muted + ';margin:0 0 6px 0;">החוויה הכללית</div>' +
+      '<div style="font-family:' + EMAIL_FONT + ';font-size:34px;line-height:1.2;letter-spacing:4px;color:' + C.champagne + ';" ' +
+      'aria-label="' + escapeHtml_(ratingLabel_(overall)) + '">' + escapeHtml_(starsText_(overall) || '—') + '</div>' +
+      '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:18px;color:' + C.charcoal + ';margin:6px 0 0 0;">' +
+      (overall >= 1 && overall <= 5 ? overall + ' מתוך 5' : 'לא דורג') + '</div>'
+  );
+  h.push('</td></tr>');
+
+  // כל התשובות
+  h.push('<tr><td style="padding:22px 28px 6px 28px;text-align:right;">');
+  h.push(
+    '<h2 style="margin:0 0 10px 0;font-family:' + EMAIL_TITLE_FONT + ';font-size:20px;line-height:1.3;font-weight:normal;' +
+      'color:' + C.charcoal + ';">כל התשובות</h2>'
+  );
+  h.push('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">');
+  function answer(label, valueHtml) {
+    h.push(
+      '<tr><td valign="top" width="130" style="width:130px;padding:11px 0 11px 12px;border-bottom:1px solid ' + C.sand + ';' +
+        'font-family:' + EMAIL_FONT + ';font-size:14px;line-height:1.5;color:' + C.muted + ';">' + escapeHtml_(label) + '</td>' +
+        '<td valign="top" style="padding:11px 0;border-bottom:1px solid ' + C.sand + ';font-family:' + EMAIL_FONT + ';' +
+        'font-size:15px;line-height:1.5;color:' + C.charcoal + ';">' + valueHtml + '</td></tr>'
+    );
+  }
+  function starsHtml(n) {
+    var v = Math.round(Number(n));
+    if (!(v >= 1 && v <= 5)) return '<span style="color:' + C.muted + ';">לא דורג</span>';
+    return '<span style="color:' + C.champagne + ';letter-spacing:2px;">' + starsText_(v) + '</span> ' +
+      '<span style="color:' + C.muted + ';font-size:13px;">' + v + ' מתוך 5</span>';
+  }
+  answer('חוויה כללית', starsHtml(overall));
+  answer('אווירה', starsHtml(f.atmosphere));
+  answer('ניקיון', starsHtml(f.cleanliness));
+  answer('המטפלת' + (therapist ? ' (' + therapist + ')' : ''), starsHtml(f.therapistRating));
+  answer('ממליצים עלינו?', recommend ? '<strong>' + escapeHtml_(recommend) + '</strong>' : '<span style="color:' + C.muted + ';">לא נענה</span>');
+  h.push('</table>');
+  h.push('</td></tr>');
+
+  // משוב כתוב
+  h.push('<tr><td style="padding:18px 28px 6px 28px;text-align:right;">');
+  h.push(
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + C.linen + '" ' +
+      'style="background-color:' + C.linen + ';border:1px solid ' + C.sand + ';border-radius:14px;border-collapse:separate;">' +
+      '<tr><td style="padding:18px 20px;text-align:right;font-family:' + EMAIL_FONT + ';" dir="rtl">' +
+      '<div style="font-size:13px;color:' + C.muted + ';margin:0 0 8px 0;">משוב כתוב</div>' +
+      '<div style="font-size:15px;line-height:1.7;color:' + C.charcoal + ';">' +
+      (f.message ? escapeMultiline_(f.message) : '<span style="color:' + C.muted + ';">לא נכתב משוב.</span>') +
+      '</div></td></tr></table>'
+  );
+  h.push('</td></tr>');
+
+  // חותמת
+  h.push('<tr><td style="padding:26px 28px 30px 28px;text-align:center;">');
+  h.push(
+    '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto;">' +
+      '<tr><td width="48" height="1" style="width:48px;height:1px;line-height:1px;font-size:1px;background-color:' +
+      C.champagne + ';">&nbsp;</td></tr></table>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_TITLE_FONT + ';font-size:17px;color:' + C.charcoal + ';margin:0 0 6px 0;">' +
+      escapeHtml_(siteName) + '</div>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:13px;line-height:1.6;margin:0 0 10px 0;">' +
+      '<a href="' + EMAIL_SITE_URL + '" style="color:' + C.sage + ';text-decoration:underline;">לאתר הספא</a></div>'
+  );
+  h.push(
+    '<div style="font-family:' + EMAIL_FONT + ';font-size:12px;line-height:1.6;color:' + C.muted + ';">' +
+      'ההודעה נשלחה אוטומטית מטופס המשוב באתר' + (stamp ? ' · ' + escapeHtml_(stamp) : '') + '</div>'
+  );
+  h.push('</td></tr>');
+  h.push('</table>');
+  h.push('</td></tr></table>');
+  h.push('</body>');
+  h.push('</html>');
+
+  text.push('');
+  text.push('—');
+  text.push(siteName + ' · ' + EMAIL_SITE_URL);
+  if (stamp) text.push('ההודעה נשלחה אוטומטית מטופס המשוב באתר · ' + stamp);
 
   return { subject: subject, body: text.join('\n'), htmlBody: h.join('\n') };
 }
@@ -1186,12 +1754,15 @@ function readTreatments_(ss) {
     if (!finite_(duration) || duration <= 0 || duration > 480) continue;
     var price = parseNumber_(row.price);
     if (!finite_(price) || price < 0 || price > 100000) price = 0;
-    var id = cellText_(row.id).substring(0, 40);
-    if (!id) id = 'row-' + row._row;
-    if (used[id]) id = 'row-' + row._row;
+    // מזהה יציב וייחודי לפי מספר השורה. לא תלוי בשם המטפלת, שחוזר על עצמו בכמה שורות.
+    var id = 'row-' + row._row;
+    if (used[id]) continue;
     used[id] = true;
+    var legacyId = cellText_(row.id).substring(0, 40);
     list.push({
       id: id,
+      legacyId: legacyId,
+      therapist: therapistName_(row.therapist, legacyId),
       category: cellText_(row.category).substring(0, 40),
       name: name,
       description: cellText_(row.description).substring(0, 600),
@@ -1201,6 +1772,15 @@ function readTreatments_(ss) {
     });
   }
   return list;
+}
+
+/** שם המטפלת: מעמודה ייעודית אם יש, אחרת מעמודה A — אלא אם שם יושב מזהה טכני ישן (T01, row-3, 12). */
+function therapistName_(dedicated, columnA) {
+  var own = cellText_(dedicated).replace(/\s+/g, ' ').substring(0, 60);
+  if (own) return own;
+  var fromA = cellText_(columnA).replace(/\s+/g, ' ').substring(0, 60);
+  if (!fromA || /^(?:[A-Za-z]{0,4}[-_ ]?\d+|row-\d+)$/i.test(fromA)) return '';
+  return fromA;
 }
 
 function readHours_(ss) {
@@ -1269,6 +1849,8 @@ function readGallery_(ss, photos) {
       if (!imageRaw) continue;
       var image = resolvePhoto_(imageRaw, photos.map).substring(0, 800);
       if (!image) continue;
+      // הלוגו הוא הלוגו של האתר. גם אם שורה בגלריה מצביעה עליו — הוא לא מוצג כתמונה.
+      if (isLogoName_(imageRaw) || isLogoUrl_(image, photos.logoUrls)) continue;
       out.push({
         title: cellText_(rows[i].title).substring(0, 80),
         image: image,
@@ -1286,10 +1868,10 @@ function readGallery_(ss, photos) {
  */
 function loadPhotos_() {
   var folderId = scriptProp_('PHOTOS_FOLDER_ID');
-  if (!folderId) return { map: null, files: [] };
+  if (!folderId) return { map: null, files: [], logoUrls: [] };
   if (!/^[A-Za-z0-9_-]{10,}$/.test(folderId)) {
     Logger.log('PHOTOS_FOLDER_ID לא תקין');
-    return { map: {}, files: [] };
+    return { map: {}, files: [], logoUrls: [] };
   }
   try {
     var listed = listDriveImages_(folderId);
@@ -1302,16 +1884,18 @@ function loadPhotos_() {
     });
     var map = {};
     var files = [];
+    var logoUrls = [];
     var i;
     for (i = 0; i < listed.length; i++) {
       var url = driveFileUrl_(listed[i].id);
       files.push({ name: listed[i].name, url: url });
       indexPhotoName_(map, listed[i].name, url);
+      if (isLogoName_(listed[i].name)) logoUrls.push(url);
     }
-    return { map: map, files: files };
+    return { map: map, files: files, logoUrls: logoUrls };
   } catch (err) {
     Logger.log(err && err.message ? err.message : err);
-    return { map: {}, files: [] };
+    return { map: {}, files: [], logoUrls: [] };
   }
 }
 
@@ -1420,12 +2004,31 @@ function photoStem_(name) {
   return text.substring(0, 80);
 }
 
+/** «לוגו.jpeg», «Logo.PNG», «logo» → true. */
+function isLogoName_(name) {
+  var text = normalizePhotoKey_(name);
+  var slash = Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\'));
+  if (slash !== -1) text = text.substring(slash + 1);
+  var stem = photoStem_(text).trim();
+  return LOGO_STEMS.indexOf(stem) !== -1;
+}
+
+/** כתובת שמצביעה על קובץ הלוגו בדרייב (לפי מזהה הקובץ), או על אחת מכתובות הלוגו מהתיקייה. */
+function isLogoUrl_(url, logoUrls) {
+  var text = String(url || '');
+  if (!text) return false;
+  if (logoUrls && logoUrls.indexOf(text) !== -1) return true;
+  var id = extractDriveFileId_(text);
+  return !!id && LOGO_FILE_IDS.indexOf(id) !== -1;
+}
+
 function galleryFromFolder_(files) {
   var out = [];
   var i;
   for (i = 0; i < files.length; i++) {
     var stem = photoStem_(files[i].name);
     if (!stem || !files[i].url) continue;
+    if (isLogoName_(files[i].name) || isLogoUrl_(files[i].url, null)) continue;
     out.push({
       title: stem,
       image: files[i].url,
@@ -1638,14 +2241,28 @@ function computeFreeSlots_(openMin, closeMin, slotLen, duration, busy, nowMin) {
   return slots;
 }
 
+/**
+ * מזהה row-N. לתאימות עם דף שנטען לפני העדכון: גם המזהה הישן מעמודה A (T01 או שם המטפלת),
+ * אבל רק אם הוא מתאים לטיפול אחד בדיוק. «מיתר» שמופיעה בשתי שורות — לא נבחרת בניחוש.
+ */
 function findTreatment_(list, id) {
-  var wanted = String(id || '').trim();
+  var wanted = String(id || '').replace(/\s+/g, ' ').trim();
   if (!wanted) return null;
   var i;
   for (i = 0; i < list.length; i++) {
     if (list[i].id === wanted) return list[i];
   }
-  return null;
+  if (/^row-\d+$/.test(wanted)) return null;
+  var match = null;
+  var count = 0;
+  for (i = 0; i < list.length; i++) {
+    var legacy = String(list[i].legacyId || '').replace(/\s+/g, ' ').trim();
+    if (legacy && legacy === wanted) {
+      count++;
+      match = list[i];
+    }
+  }
+  return count === 1 ? match : null;
 }
 
 function requestedId_(payload) {

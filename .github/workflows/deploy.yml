@@ -37,12 +37,17 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site/images
-          cp index.html style.css app.js config.js README.md CREDITS.md .nojekyll _site/
+          cp index.html feedback.html style.css app.js config.js README.md CREDITS.md .nojekyll _site/
           cp images/* _site/images/
           # photography, scripts, favicon and social image for the redesign
           cp -R assets _site/assets
           test -f _site/assets/js/hebrew-date.js
           test -f _site/assets/images/hero-candles-glow.webp
+          # logo, favicons and the feedback page
+          test -f _site/feedback.html
+          test -f _site/assets/js/feedback.js
+          test -f _site/assets/images/logo-mark.png
+          test -f _site/assets/favicon.ico
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
